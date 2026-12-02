@@ -63,6 +63,13 @@ export default function Homepage() {
   const navigate = useNavigate();
   const [setupStatus, setSetupStatus] = useState(null); // null = still checking
 
+  // After the admin account is created, the initial setup-status fetch is stale —
+  // treat setup as done so the gate stops bouncing between /setup and the app.
+  useEffect(() => {
+    const handler = () => setSetupStatus(false);
+    window.addEventListener("setupCompleted", handler);
+    return () => window.removeEventListener("setupCompleted", handler);
+  }, []);
   useEffect(() => {
     let cancelled = false;
     api.get("/api/setup/status")
