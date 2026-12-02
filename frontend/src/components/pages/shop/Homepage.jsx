@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Routes, Route, Link, useLocation } from "react-router-dom";
+import { Routes, Route, Link, useLocation, useNavigate } from "react-router-dom";
 import { jwtDecode } from "jwt-decode";
 import api from "@/utils/api";
 import PrivacyPolicy from "@/components/pages/info/PrivacyPolicy.jsx";
@@ -16,6 +16,7 @@ import Login from "@/components/pages/auth/Login.jsx";
 import Signup from "@/components/pages/auth/SingUp.jsx";
 import ForgotPassword from "@/components/pages/auth/ForgotPasswordpage.jsx";
 import ResetPassword from "@/components/pages/auth/ResetPasswordPage.jsx";
+import SetupAdmin from "@/components/pages/auth/SetupAdmin.jsx";
 import ContactPage from "@/components/pages/info/ContactPage.jsx";
 import HelpPage from "@/components/pages/info/HelpPage.jsx";
 import OrderPage from "@/components/pages/account/Orderpage.jsx";
@@ -59,6 +60,30 @@ export default function Homepage() {
     // Later: Replace with actual analytics call (e.g., Mixpanel, Google Analytics)
   };
 
+  const navigate = useNavigate();
+  const [setupStatus, setSetupStatus] = useState(null); // null = still checking
+
+  useEffect(() => {
+    let cancelled = false;
+    api.get("/api/setup/status")
+      .then(({ data }) => {
+        if (cancelled) return;
+        setSetupStatus(!!data.success && !!data.setupRequired);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setSetupStatus(false);
+      });
+    return () => { cancelled = true; };
+  }, []);
+
+  useEffect(() => {
+    if (setupStatus === null) return;
+    if (setupStatus === true && location.pathname !== "/setup") {
+      navigate("/setup", { replace: true });
+    }
+  }, [setupStatus, location.pathname, navigate]);
+
   useEffect(() => {
     const authcheck = async () => {
       const token = localStorage.getItem("token");
@@ -84,6 +109,14 @@ export default function Homepage() {
     authcheck();
   }, []);
 
+  if (setupStatus === null) {
+    return (
+      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+        <div className="h-10 w-10 border-4 border-brand-200 border-t-brand-600 rounded-full animate-spin" />
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-col min-h-screen">
       <ScrollToTop />
@@ -97,6 +130,7 @@ export default function Homepage() {
           <Route path="/shipping/" element={<ShipingPage />} />
           <Route path="/shipping" element={<ShipingPage />} />
           <Route path="/payment" element={<PaymentPage />} />
+          <Route path="/setup" element={<SetupAdmin />} />
           <Route path="/login" element={<Login />} />
           <Route path="/signup" element={<Signup />} />
           <Route path="/forgot-password" element={<ForgotPassword />} />

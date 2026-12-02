@@ -32,6 +32,7 @@ import questionRouter from "./routes/questionRouter.js";
 import sliderRouter from "./routes/sliderRouter.js";
 import uploadRouter from "./routes/uploadRouter.js";
 import couponRouter from "./routes/couponRouter.js";
+import setupRouter from "./routes/setupRouter.js";
 import { handleStripeWebhook } from "./controller/paymentController.js";
 import { startTrackingCron, stopTrackingCron } from "./services/trackingService.js";
 import { startPayoutCron, stopPayoutCron } from "./services/payoutService.js";
@@ -151,6 +152,7 @@ const authLimiter = rateLimit({
   legacyHeaders: false,
 });
 app.use("/api/users/login", authLimiter);
+app.use("/api/setup/admin", authLimiter);
 app.use("/api/messages/sendmessage", rateLimit({
   windowMs: 60 * 1000,
   max: 30,
@@ -217,6 +219,7 @@ app.use("/api/questions", questionRouter);
 app.use("/api/slider", sliderRouter);
 app.use("/api/upload", uploadRouter);
 app.use("/api/coupons", couponRouter);
+app.use("/api/setup", setupRouter);
 
 app.use((err, req, res, next) => {
   // Controllers set res.status(...) before throwing, so that code wins over err.status
