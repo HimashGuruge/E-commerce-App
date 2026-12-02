@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { User, Mail, Lock, ShieldCheck, Loader2 } from "lucide-react";
+import { User, Mail, Lock, ShieldCheck, Loader2, AlertTriangle } from "lucide-react";
 import api from "@/utils/api";
-import { apiError, showSuccess, showWarning } from "@/utils/notify";
+import { apiError, showSuccess, showWarning, showInfo } from "@/utils/notify";
 
 const MIN_PASSWORD_LENGTH = 8;
 
@@ -18,7 +18,9 @@ export default function SetupAdmin() {
     api.get("/api/setup/status")
       .then(({ data }) => {
         if (cancelled) return;
-        setSetupRequired(!!data.success && !!data.setupRequired);
+        const required = !!data.success && !!data.setupRequired;
+        setSetupRequired(required);
+        if (required) showWarning("Alert: You need to create an account first — no admin exists yet.");
         setLoading(false);
       })
       .catch(() => {
@@ -53,7 +55,8 @@ export default function SetupAdmin() {
         window.dispatchEvent(new Event("authChange"));
         window.dispatchEvent(new Event("setupCompleted"));
         showSuccess(data.message || "Admin account created!");
-        navigate("/admin/dashboard", { replace: true });
+        showInfo("Intro: The Settings page controls your store — brand, colors, fonts, contact info, shipping and social links. Open Settings to do it.", 6000);
+        navigate("/admin/dashboard/settings", { replace: true });
       }
     } catch (err) {
       const status = err.response && err.response.status;
@@ -89,6 +92,13 @@ export default function SetupAdmin() {
     <div className="min-h-screen bg-gray-50 flex items-center justify-center p-6">
       <div className="w-full max-w-md bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
         <div className="p-8">
+          <div className="flex items-start gap-3 bg-amber-50 border border-amber-200 text-amber-900 rounded-xl px-4 py-3 mb-6">
+            <AlertTriangle className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
+            <div>
+              <p className="text-sm font-bold">Alert: You need to create an account first</p>
+              <p className="text-xs text-amber-700 mt-1">No admin account exists yet. Create one now — this is a one-time setup before you can use the site.</p>
+            </div>
+          </div>
           <div className="text-center mb-8">
             <div className="mx-auto mb-4 w-14 h-14 bg-brand-50 rounded-2xl flex items-center justify-center">
               <ShieldCheck className="h-7 w-7 text-brand-600" />
