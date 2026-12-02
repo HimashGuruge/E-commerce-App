@@ -9,11 +9,13 @@ import { getPublicSettings } from "@/utils/siteSettings";
 import Sidebar from "@/components/pages/admin/Dashboard/Sidebar";
 import DashboardTopbar from "@/components/pages/admin/Dashboard/DashboardTopbar";
 import DashboardRoutes from "@/components/pages/admin/Dashboard/DashboardRoutes";
+import SetupWizard from "@/components/pages/admin/Dashboard/SetupWizard";
 
 export default function Dashboard() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [settings, setSettings] = useState(null);
 
 
   const navigate = useNavigate();
@@ -69,13 +71,27 @@ export default function Dashboard() {
   // Admin panel theme: apply the saved admin accent color (scoped to
   // .admin-scope below) the moment the console loads, and re-apply live
   // whenever Settings publishes an update (same tab or another tab via
-  // the socket relay in App.jsx).
+  // the socket relay in App.jsx). This fetch doubles as the source of the
+  // first-time-setup gate: the wizard overlay appears only while
+  // `setupCompleted` is falsy.
   useEffect(() => {
     const apply = (s) => { if (s) injectAdminTheme(s.adminTheme || ""); };
-    getPublicSettings({ force: true }).then(apply).catch(() => {});
-    window.addEventListener("settingsUpdated", (e) => apply(e.detail));
-    return () => window.removeEventListener("settingsUpdated", apply);
+    getPublicSettings({ force: true })
+      .then((s) => { setSettings(s); apply(s); })
+      .catch(() => {});
+    const onUpdate = (e) => {
+      const s = e.detail;
+      if (!s) return;
+      apply(s);
+      setSettings(s);
+    };
+    window.addEventListener("settingsUpdated", onUpdate);
+    return () => window.removeEventListener("settingsUpdated", onUpdate);
   }, []);
+
+  const completeSetup = () => {
+    setSettings((s) => (s ? { ...s, setupCompleted: true } : s));
+  };
 
   if (loading) {
     return (
@@ -135,6 +151,11 @@ export default function Dashboard() {
           <DashboardRoutes />
         </main>
       </div>
+
+      {/* First-time setup wizard: blocks the console until brand setup is done. */}
+      {settings && !settings.setupCompleted && (
+        <SetupWizard settings={settings} onComplete={completeSetup} />
+      )}
     </div>
   );
 }
