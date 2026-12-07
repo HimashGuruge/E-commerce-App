@@ -89,9 +89,14 @@ export async function findQualifyingOrderForReview(userId, productId) {
  * (refunded/returned) return request?
  */
 export async function hasFullyReturnedItem(order, item) {
+  // Aggregate status OR any per-seller entry in the terminal states —
+  // covers both old documents (top-level only) and the new per-seller flow.
   const requests = await ReturnRequest.find({
     order: order._id,
-    status: { $in: ["refunded", "completed"] },
+    $or: [
+      { status: { $in: ["refunded", "completed"] } },
+      { "sellers.status": { $in: ["refunded", "completed"] } },
+    ],
   });
 
   for (const rr of requests) {

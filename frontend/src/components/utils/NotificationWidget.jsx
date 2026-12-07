@@ -31,6 +31,7 @@ const TYPE_CONFIG = {
   admin_reply: { icon: MessageSquare, color: "text-brand-500", bg: "bg-brand-50", label: "Admin Reply" },
   REVIEW_REMINDER: { icon: Star, color: "text-yellow-500", bg: "bg-yellow-50", label: "Review Reminder" },
   SELLER_ALERT: { icon: Wallet, color: "text-emerald-600", bg: "bg-emerald-50", label: "Commission Alert" },
+  RETURN_UPDATE: { icon: Package, color: "text-purple-500", bg: "bg-purple-50", label: "Return Update" },
 };
 const FALLBACK_TYPE = { icon: Bell, color: "text-slate-500", bg: "bg-slate-100", label: "Notification" };
 
@@ -41,6 +42,7 @@ const TYPE_ACTIONS = {
   order_update: { label: "Go to my orders", to: "/orders" },
   order_delivered: { label: "Go to my orders", to: "/orders" },
   ORDER_STATUS: { label: "Go to my orders", to: "/orders" },
+  RETURN_UPDATE: { label: "Go to my orders", to: "/orders" },
   admin_reply: { label: "Open chat", event: "trigger-chatbot-message" },
 };
 

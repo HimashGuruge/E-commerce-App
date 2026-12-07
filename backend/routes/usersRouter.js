@@ -16,6 +16,7 @@ import {
   deleteUser,
   getUserStats,
   bulkUserActions,
+  exchangeGoogleCode,
 } from "../controller/usersController.js";
 
 const userRouter = express.Router();
@@ -28,6 +29,7 @@ userRouter.put("/reset-password/:token", resetPassword);
 
 // Google OAuth — server-side redirect flow
 userRouter.get("/google", handleGoogleAuth);
+userRouter.post("/google/exchange", exchangeGoogleCode);
 
 // Protected routes
 userRouter.get("/me", authMiddleware, getCurrentUserHandler);

@@ -41,6 +41,7 @@ api.interceptors.response.use(
       console.error("Unauthorized");
       localStorage.removeItem("token");
       localStorage.removeItem("user");
+      localStorage.removeItem("userRole");
       window.dispatchEvent(new Event("authChange"));
       return Promise.reject(error);
     }

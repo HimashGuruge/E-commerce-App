@@ -1,19 +1,69 @@
 import React, { useEffect, useState, useCallback } from "react";
 import api from "@/utils/api";
-import { FiPackage, FiAlertCircle, FiCheckCircle, FiXCircle, FiDollarSign, FiRefreshCw, FiInfo, FiChevronDown, FiChevronUp, FiMessageSquare, FiX, FiSend } from "react-icons/fi";
-import { apiError, showSuccess, confirm } from "@/utils/notify";
+import {
+  FiPackage, FiAlertCircle, FiCheckCircle, FiXCircle,
+  FiRefreshCw, FiInfo, FiChevronDown, FiChevronUp,
+  FiMessageSquare, FiX, FiSend, FiFlag,
+} from "react-icons/fi";
+import { apiError, showSuccess, showWarning, confirm } from "@/utils/notify";
 import { onSocketEvent } from "@/utils/socket";
+
+const STATUS_STYLES = {
+  requested: { dot: "bg-amber-500", text: "text-amber-700", label: "Requested" },
+  under_review: { dot: "bg-blue-500", text: "text-blue-700", label: "Under Review" },
+  approved: { dot: "bg-blue-500", text: "text-blue-700", label: "Approved" },
+  return_shipped: { dot: "bg-indigo-500", text: "text-indigo-700", label: "Customer Shipped" },
+  received: { dot: "bg-purple-500", text: "text-purple-700", label: "Received" },
+  inspecting: { dot: "bg-purple-500", text: "text-purple-700", label: "Inspecting" },
+  inspection_passed: { dot: "bg-emerald-500", text: "text-emerald-700", label: "Inspection Passed" },
+  inspection_failed: { dot: "bg-red-500", text: "text-red-700", label: "Inspection Failed" },
+  refund_processing: { dot: "bg-purple-500", text: "text-purple-700", label: "Refund Processing" },
+  refunded: { dot: "bg-emerald-500", text: "text-emerald-700", label: "Refunded" },
+  rejected: { dot: "bg-red-500", text: "text-red-700", label: "Rejected" },
+  cancelled: { dot: "bg-gray-400", text: "text-gray-500", label: "Cancelled" },
+  completed: { dot: "bg-emerald-500", text: "text-emerald-700", label: "Completed" },
+};
+
+function getStatusBadge(status) {
+  const s = STATUS_STYLES[status] || { dot: "bg-gray-400", text: "text-gray-500", label: status || "Unknown" };
+  return (
+    <span className={`inline-flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap ${s.text}`}>
+      <span className={`w-1.5 h-1.5 rounded-full ${s.dot}`} />
+      {s.label}
+    </span>
+  );
+}
+
+function getReasonLabel(reason) {
+  const labels = {
+    defective: "Defective",
+    wrong_item: "Wrong Item",
+    not_as_described: "Not as Described",
+    damaged_on_arrival: "Damaged on Arrival",
+    change_of_mind: "Change of Mind",
+    other: "Other",
+  };
+  return labels[reason] || reason;
+}
 
 export default function ReturnsManagement() {
   const [returns, setReturns] = useState([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState("all");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
   const [page, setPage] = useState(1);
   const [limit] = useState(10);
   const [total, setTotal] = useState(0);
+  const [stats, setStats] = useState({});
+  const [totalRefundAmount, setTotalRefundAmount] = useState(0);
   const [showGuide, setShowGuide] = useState(false);
-  // Message-seller dialog state
-  const [msgTarget, setMsgTarget] = useState(null); // return request being messaged
+  const [showFilters, setShowFilters] = useState(false);
+  const [flagOpen, setFlagOpen] = useState(false);
+  const [flagReturn, setFlagReturn] = useState(null);
+  const [flagNote, setFlagNote] = useState("");
+  const [flagging, setFlagging] = useState(false);
+  const [msgTarget, setMsgTarget] = useState(null);
   const [msgSellerId, setMsgSellerId] = useState("");
   const [msgText, setMsgText] = useState("");
   const [msgSending, setMsgSending] = useState(false);
@@ -23,11 +73,15 @@ export default function ReturnsManagement() {
       setLoading(true);
       const params = new URLSearchParams({ page, limit });
       if (statusFilter !== "all") params.append("status", statusFilter);
+      if (dateFrom) params.append("dateFrom", dateFrom);
+      if (dateTo) params.append("dateTo", dateTo);
 
       const res = await api.get(`/api/feedback/returns?${params}`);
       if (res.data.success) {
         setReturns(res.data.returns || []);
         setTotal(res.data.total || 0);
+        setStats(res.data.stats || {});
+        setTotalRefundAmount(res.data.totalRefundAmount || 0);
       }
     } catch (err) {
       console.error("Failed to fetch returns:", err);
@@ -35,66 +89,40 @@ export default function ReturnsManagement() {
     } finally {
       setLoading(false);
     }
-  }, [page, statusFilter, limit]);
+  }, [page, statusFilter, limit, dateFrom, dateTo]);
 
-  useEffect(() => {
-    fetchReturns();
-  }, [fetchReturns]);
+  useEffect(() => { fetchReturns(); }, [fetchReturns]);
 
-  // Live refresh: new return requests + status changes (from any admin device)
   useEffect(() => {
     return onSocketEvent(["returns:new", "returns:updated"], () => fetchReturns());
   }, [fetchReturns]);
 
-  const handleApprove = async (id) => {
+  const openFlag = (rr) => {
+    setFlagReturn(rr);
+    setFlagNote("");
+    setFlagOpen(true);
+  };
+
+  const closeFlag = () => {
+    setFlagReturn(null);
+    setFlagNote("");
+    setFlagOpen(false);
+  };
+
+  const handleFlag = async () => {
+    if (!flagReturn) return;
+    setFlagging(true);
     try {
-      const result = await confirm({
-        title: "Approve Return?",
-        text: "This will notify the customer that their return request has been approved.",
-        confirmText: "Yes, approve",
+      await api.post(`/api/feedback/returns/${flagReturn._id}/flag`, {
+        flagNote: flagNote.trim() || undefined,
       });
-
-      if (!result.isConfirmed) return;
-
-      await api.put(`/api/feedback/returns/${id}/approve`);
-      showSuccess("Return request approved.");
+      showSuccess(flagReturn.flagged ? "Flag removed." : "Return flagged.");
+      closeFlag();
       fetchReturns();
     } catch (err) {
-      console.error("Failed to approve:", err);
-      apiError(err, "Could not approve this return. Please try again.");
-    }
-  };
-
-  const handleReject = async (id, reason) => {
-    try {
-      await api.put(`/api/feedback/returns/${id}/reject`, { rejectionReason: reason });
-      showSuccess("Return request rejected.");
-      fetchReturns();
-    } catch (err) {
-      console.error("Failed to reject:", err);
-      apiError(err, "Could not reject this return. Please try again.");
-    }
-  };
-
-  const handleProcessRefund = async (id, amount) => {
-    try {
-      await api.put(`/api/feedback/returns/${id}/process-refund`, { refundAmount: amount });
-      showSuccess("Refund initiated.");
-      fetchReturns();
-    } catch (err) {
-      console.error("Failed to process refund:", err);
-      apiError(err, "Could not process this refund. Please try again.");
-    }
-  };
-
-  const handleComplete = async (id, method) => {
-    try {
-      await api.put(`/api/feedback/returns/${id}/complete`, { refundMethod: method });
-      showSuccess("Return completed.");
-      fetchReturns();
-    } catch (err) {
-      console.error("Failed to complete:", err);
-      apiError(err, "Could not complete this return. Please try again.");
+      apiError(err, "Could not flag this return. Please try again.");
+    } finally {
+      setFlagging(false);
     }
   };
 
@@ -128,39 +156,6 @@ export default function ReturnsManagement() {
     }
   };
 
-  // Slim status: dot + colored text (no big pills)
-  const statusStyles = {
-    pending: { dot: "bg-amber-500", text: "text-amber-700", label: "Pending" },
-    approved: { dot: "bg-blue-500", text: "text-blue-700", label: "Approved" },
-    rejected: { dot: "bg-red-500", text: "text-red-700", label: "Rejected" },
-    processing: { dot: "bg-purple-500", text: "text-purple-700", label: "Processing" },
-    shipped: { dot: "bg-indigo-500", text: "text-indigo-700", label: "Shipped" },
-    completed: { dot: "bg-emerald-500", text: "text-emerald-700", label: "Completed" },
-    refunded: { dot: "bg-emerald-500", text: "text-emerald-700", label: "Refunded" },
-  };
-
-  const getStatusBadge = (status) => {
-    const s = statusStyles[status] || statusStyles.pending;
-    return (
-      <span className={`inline-flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap ${s.text}`}>
-        <span className={`w-1.5 h-1.5 rounded-full ${s.dot}`} />
-        {s.label}
-      </span>
-    );
-  };
-
-  const getReasonLabel = (reason) => {
-    const labels = {
-      defective: "Defective",
-      wrong_item: "Wrong Item",
-      not_as_described: "Not as Described",
-      damaged_on_arrival: "Damaged on Arrival",
-      change_of_mind: "Change of Mind",
-      other: "Other"
-    };
-    return labels[reason] || reason;
-  };
-
   if (loading && returns.length === 0) {
     return (
       <div className="p-4 md:p-6">
@@ -176,29 +171,30 @@ export default function ReturnsManagement() {
     );
   }
 
-  // Page-level stats (same source as before: rows on the current page)
-  const pendingCount = returns.filter((r) => r.status === "pending").length;
-  const approvedCount = returns.filter((r) => r.status === "approved").length;
-  const refundedCount = returns.filter((r) => r.status === "refunded").length;
-
   return (
     <div className="p-4 md:p-6">
       <div className="max-w-7xl mx-auto space-y-4">
-        {/* Header — compact */}
+        {/* Header */}
         <div className="flex items-baseline gap-3 min-w-0">
           <h1 className="text-2xl font-display font-bold text-slate-900 tracking-tight">Returns</h1>
           <p className="text-xs font-mono text-slate-400 uppercase tracking-[0.14em] truncate">
             {total} total requests
           </p>
+          <button
+            onClick={fetchReturns}
+            className="ml-auto flex items-center gap-1 text-xs text-slate-400 hover:text-slate-600 transition-colors"
+          >
+            <FiRefreshCw size={12} /> Refresh
+          </button>
         </div>
 
-        {/* Slim stat strip */}
+        {/* Stats strip (real aggregate from API) */}
         <div className="grid grid-cols-2 sm:grid-cols-4 bg-white rounded-xl border border-slate-200/80 divide-x divide-slate-100">
           {[
             { label: "Total", value: total, dot: "bg-slate-400" },
-            { label: "Pending", value: pendingCount, dot: "bg-amber-500" },
-            { label: "Approved", value: approvedCount, dot: "bg-blue-500" },
-            { label: "Refunded", value: refundedCount, dot: "bg-emerald-500" },
+            { label: "Pending", value: stats.pendingCount || 0, dot: "bg-amber-500" },
+            { label: "Refunded", value: stats.refunded || 0, dot: "bg-emerald-500" },
+            { label: "Total Refunded", value: `Rs. ${totalRefundAmount.toLocaleString()}`, dot: "bg-purple-500" },
           ].map((stat) => (
             <div key={stat.label} className="px-4 py-2.5 flex items-center justify-between gap-2">
               <span className="flex items-center gap-2 text-[11px] font-mono uppercase tracking-[0.1em] text-slate-400">
@@ -210,7 +206,7 @@ export default function ReturnsManagement() {
           ))}
         </div>
 
-        {/* Quick guide — slim collapsed bar */}
+        {/* Quick guide */}
         <div className="bg-slate-50/80 border border-slate-200/80 rounded-lg overflow-hidden">
           <button
             onClick={() => setShowGuide((v) => !v)}
@@ -218,69 +214,82 @@ export default function ReturnsManagement() {
           >
             <span className="flex items-center gap-2">
               <FiInfo size={15} className="text-slate-400" />
-              How to use this page (quick guide)
+              Monitoring only — sellers handle actions
             </span>
             {showGuide ? <FiChevronUp size={14} /> : <FiChevronDown size={14} />}
           </button>
           {showGuide && (
             <div className="px-4 pb-4 text-[13px] text-slate-600 space-y-3">
-              <div>
-                <p className="font-semibold text-slate-800 mb-1">How does a return work (step by step)?</p>
-                <ol className="list-decimal list-inside space-y-1 leading-relaxed">
-                  <li>The customer requests a return from their account — it appears here as <strong>Pending</strong> and the sidebar shows a "PENDING" badge.</li>
-                  <li>Click <strong>Approve</strong> — the customer is messaged that the return is approved.</li>
-                  <li>When the return is approved, click <strong>Process Refund</strong> — the requested refund amount is set, the status becomes <strong>Processing</strong>, and the returned items are put back in stock automatically.</li>
-                  <li>Click <strong>Complete</strong> once the refund is actually paid out — the status becomes <strong>Refunded</strong>. The flow ends here.</li>
-                </ol>
-              </div>
-              <div>
-                <p className="font-semibold text-slate-800 mb-1">Understanding the table columns</p>
-                <ul className="list-disc list-inside space-y-1 leading-relaxed">
-                  <li><strong>ID</strong> — short return number (last 8 characters).</li>
-                  <li><strong>Customer</strong> — who requested the return (name + email).</li>
-                  <li><strong>Order</strong> — the order the returned items came from.</li>
-                  <li><strong>Items</strong> — which products are being returned and how many.</li>
-                  <li><strong>Sellers</strong> — the seller(s) whose products are being returned. Use the <strong>Message Seller</strong> button to send them a note about the return.</li>
-                  <li><strong>Reason</strong> — why the customer wants the return (e.g. Defective, Damaged on Arrival).</li>
-                  <li><strong>Amount</strong> — the refund amount in Rs.</li>
-                  <li><strong>Status</strong> — where the return is in the workflow (see above).</li>
-                  <li><strong>Actions</strong> — the button to click for the next step of this return.</li>
-                </ul>
-              </div>
-              <div>
-                <p className="font-semibold text-slate-800 mb-1">Useful tips</p>
-                <ul className="list-disc list-inside space-y-1 leading-relaxed">
-                  <li>Only <strong>Pending</strong>, <strong>Approved</strong> and <strong>Processing</strong> rows have action buttons — finished ones just stay in the list.</li>
-                  <li>The filter buttons let you view only one status at a time (e.g. click <strong>Pending</strong> to see everything waiting for you).</li>
-                  <li>The stats only count the rows on the current page (10 per page), so big numbers may look smaller on page 1.</li>
-                  <li>Every approve/reject decision sends a message to the customer AND the affected sellers automatically — no separate notification needed.</li>
-                </ul>
-              </div>
+              <p>
+                This page is for <strong>monitoring</strong> only. Each seller manages their own
+                returns (approve, inspect, refund) from their dashboard. You can:
+              </p>
+              <ul className="list-disc list-inside space-y-1">
+                <li><strong>Filter</strong> by status or date range.</li>
+                <li><strong>Flag</strong> a return for follow-up — the seller is notified.</li>
+                <li><strong>Message</strong> a seller about a specific return.</li>
+              </ul>
             </div>
           )}
         </div>
 
-        {/* Status filter tabs — slim */}
+        {/* Filters */}
+        <div className="bg-white rounded-xl border border-slate-200/80">
+          <button
+            onClick={() => setShowFilters((v) => !v)}
+            className="w-full flex items-center justify-between px-4 py-2 text-[13px] font-medium text-slate-600 hover:bg-slate-50 transition-colors"
+          >
+            <span>Filters</span>
+            {showFilters ? <FiChevronUp size={14} /> : <FiChevronDown size={14} />}
+          </button>
+          {showFilters && (
+            <div className="px-4 pb-3 pt-1 flex flex-wrap gap-3">
+              <div>
+                <label className="block text-[10px] font-mono uppercase text-slate-400 mb-1">From</label>
+                <input
+                  type="date"
+                  value={dateFrom}
+                  onChange={(e) => setDateFrom(e.target.value)}
+                  className="px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-mono uppercase text-slate-400 mb-1">To</label>
+                <input
+                  type="date"
+                  value={dateTo}
+                  onChange={(e) => setDateTo(e.target.value)}
+                  className="px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs"
+                />
+              </div>
+              <button
+                onClick={() => { setDateFrom(""); setDateTo(""); setPage(1); }}
+                className="mt-4 px-2.5 py-1.5 text-xs text-slate-500 hover:text-slate-700"
+              >
+                Clear dates
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Status filter tabs */}
         <div className="flex gap-1.5 overflow-x-auto pb-1">
-          {["all", "pending", "approved", "rejected", "processing", "refunded"].map((status) => (
+          {["all", "requested", "under_review", "approved", "return_shipped", "received", "inspection_passed", "refund_processing", "refunded", "rejected", "cancelled", "completed"].map((status) => (
             <button
               key={status}
-              onClick={() => {
-                setStatusFilter(status);
-                setPage(1);
-              }}
+              onClick={() => { setStatusFilter(status); setPage(1); }}
               className={`shrink-0 px-3 py-1.5 rounded-lg text-[13px] font-medium border transition-all ${
                 statusFilter === status
                   ? "bg-brand-500 text-white border-brand-500"
                   : "bg-white text-slate-600 border-slate-200 hover:border-slate-300 hover:text-slate-900"
               }`}
             >
-              {status.charAt(0).toUpperCase() + status.slice(1)}
+              {status === "all" ? "All" : status.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())}
             </button>
           ))}
         </div>
 
-        {/* Dense table */}
+        {/* Table */}
         <div className="bg-white rounded-xl border border-slate-200/80 overflow-hidden">
           {returns.length === 0 ? (
             <div className="py-12 text-center text-sm text-slate-400">
@@ -306,9 +315,12 @@ export default function ReturnsManagement() {
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {returns.map((returnRequest) => (
-                      <tr key={returnRequest._id} className="hover:bg-slate-50/70 transition-colors">
+                      <tr key={returnRequest._id} className={`hover:bg-slate-50/70 transition-colors ${returnRequest.flagged ? "bg-amber-50/50" : ""}`}>
                         <td className="pl-4 pr-2 py-2 font-mono font-semibold text-slate-700 whitespace-nowrap">
-                          #{returnRequest._id.slice(-8)}
+                          <span className="inline-flex items-center gap-1">
+                            #{returnRequest._id.slice(-8)}
+                            {returnRequest.flagged && <FiFlag size={12} className="text-amber-500" />}
+                          </span>
                         </td>
                         <td className="px-2 py-2">
                           <p className="text-slate-900 font-medium max-w-[180px] truncate">
@@ -347,33 +359,26 @@ export default function ReturnsManagement() {
                         </td>
                         <td className="px-2 py-2">
                           {getStatusBadge(returnRequest.status)}
+                          {returnRequest.flagNote && (
+                            <p className="text-[10px] text-amber-600 mt-0.5 max-w-[120px] truncate" title={returnRequest.flagNote}>
+                              {returnRequest.flagNote}
+                            </p>
+                          )}
                         </td>
                         <td className="px-2 py-2 pr-4">
                           <div className="flex justify-end gap-1">
-                            {returnRequest.status === "pending" && (
-                              <button
-                                onClick={() => handleApprove(returnRequest._id)}
-                                className="px-2 py-1 bg-brand-50 hover:bg-brand-100 text-brand-700 rounded-md text-[11px] font-semibold transition-colors"
-                              >
-                                Approve
-                              </button>
-                            )}
-                            {returnRequest.status === "approved" && (
-                              <button
-                                onClick={() => handleProcessRefund(returnRequest._id, returnRequest.refundAmount || 0)}
-                                className="px-2 py-1 bg-brand-50 hover:bg-brand-100 text-brand-700 rounded-md text-[11px] font-semibold transition-colors"
-                              >
-                                Process Refund
-                              </button>
-                            )}
-                            {returnRequest.status === "processing" && (
-                              <button
-                                onClick={() => handleComplete(returnRequest._id, returnRequest.refundMethod || "stripe")}
-                                className="px-2 py-1 bg-brand-50 hover:bg-brand-100 text-brand-700 rounded-md text-[11px] font-semibold transition-colors"
-                              >
-                                Complete
-                              </button>
-                            )}
+                            <button
+                              onClick={() => openFlag(returnRequest)}
+                              className={`px-2 py-1 rounded-md text-[11px] font-semibold transition-colors ${
+                                returnRequest.flagged
+                                  ? "bg-amber-50 text-amber-700 hover:bg-amber-100"
+                                  : "bg-slate-50 text-slate-600 hover:bg-slate-100"
+                              }`}
+                              title={returnRequest.flagged ? "Remove flag" : "Flag for follow-up"}
+                            >
+                              <FiFlag size={12} className="inline mr-0.5" />
+                              {returnRequest.flagged ? "Unflag" : "Flag"}
+                            </button>
                             {(returnRequest.sellers || []).length > 0 && (
                               <button
                                 onClick={() => openMessageSeller(returnRequest)}
@@ -381,7 +386,7 @@ export default function ReturnsManagement() {
                                 title="Send a message to the seller about this return"
                               >
                                 <FiMessageSquare size={12} />
-                                Message Seller
+                                Message
                               </button>
                             )}
                           </div>
@@ -392,7 +397,7 @@ export default function ReturnsManagement() {
                 </table>
               </div>
 
-              {/* Pagination — compact */}
+              {/* Pagination */}
               {total > limit && (
                 <div className="border-t border-slate-100 px-4 py-2.5 flex flex-col sm:flex-row items-center justify-between gap-2">
                   <p className="text-xs text-slate-400">
@@ -426,20 +431,58 @@ export default function ReturnsManagement() {
         </div>
       </div>
 
+      {/* Flag modal */}
+      {flagOpen && flagReturn && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={closeFlag} />
+          <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-sm p-5">
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="font-display font-bold text-slate-900">
+                {flagReturn.flagged ? "Remove Flag" : "Flag Return"}
+              </h3>
+              <button onClick={closeFlag} className="p-1 rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors">
+                <FiX size={16} />
+              </button>
+            </div>
+            <p className="text-[12.5px] text-slate-500 mb-3">
+              Return <span className="font-mono font-semibold text-slate-700">#{flagReturn._id.slice(-8)}</span>
+              · {flagReturn.user?.name || "Customer"}
+            </p>
+            <textarea
+              value={flagNote}
+              onChange={(e) => setFlagNote(e.target.value)}
+              rows={3}
+              placeholder={flagReturn.flagged ? "Remove the flag note..." : "Note for the seller (e.g. follow-up needed)"}
+              className="w-full px-3 py-2 rounded-lg border border-slate-200 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500"
+            />
+            <div className="flex justify-end gap-2 mt-4">
+              <button
+                onClick={closeFlag}
+                className="px-3 py-1.5 rounded-lg text-[13px] font-medium text-slate-500 hover:bg-slate-100 transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleFlag}
+                disabled={flagging}
+                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-[13px] font-semibold transition-colors disabled:opacity-50"
+              >
+                <FiFlag size={13} />
+                {flagging ? "Saving…" : flagReturn.flagged ? "Remove Flag" : "Flag Return"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Message Seller modal */}
       {msgTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div
-            className="absolute inset-0 bg-black/50 backdrop-blur-sm"
-            onClick={closeMessageSeller}
-          />
+          <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={closeMessageSeller} />
           <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-md p-5">
             <div className="flex items-center justify-between mb-3">
               <h3 className="font-display font-bold text-slate-900">Message Seller</h3>
-              <button
-                onClick={closeMessageSeller}
-                className="p-1 rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors"
-              >
+              <button onClick={closeMessageSeller} className="p-1 rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors">
                 <FiX size={16} />
               </button>
             </div>
@@ -447,7 +490,6 @@ export default function ReturnsManagement() {
               Return <span className="font-mono font-semibold text-slate-700">#{msgTarget._id.slice(-8)}</span>{" "}
               · Order <span className="font-mono font-semibold text-slate-700">#{msgTarget.order?._id?.slice(-8) || "—"}</span>
             </p>
-
             {(msgTarget.sellers || []).length > 1 && (
               <div className="mb-3">
                 <label className="block text-[11px] font-mono uppercase tracking-[0.1em] text-slate-400 mb-1">
@@ -466,7 +508,6 @@ export default function ReturnsManagement() {
                 </select>
               </div>
             )}
-
             <textarea
               value={msgText}
               onChange={(e) => setMsgText(e.target.value)}
@@ -477,7 +518,6 @@ export default function ReturnsManagement() {
             <p className="text-[11px] text-slate-400 mt-1.5">
               Delivered to the seller's dashboard inbox with a live notification.
             </p>
-
             <div className="flex justify-end gap-2 mt-4">
               <button
                 onClick={closeMessageSeller}

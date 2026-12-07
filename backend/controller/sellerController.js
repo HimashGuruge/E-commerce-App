@@ -324,36 +324,42 @@ export const getSellerMessages = asyncHandler(async (req, res) => {
   res.json({ success: true, messages: messages.map(conversation) });
 });
 
-// @desc    Return requests involving the seller's products (read-only)
+// @desc    Return requests the seller has an entry in (their own returns)
 // @route   GET /api/sellers/returns?status=pending
 export const getSellerReturns = asyncHandler(async (req, res) => {
   const { status } = req.query;
-  const myProducts = await Product.find({ seller: req.user._id }).select("_id").lean();
-  const productIds = myProducts.map((p) => p._id);
-  if (!productIds.length) return res.json({ success: true, returns: [] });
 
-  const query = { "items.product": { $in: productIds } };
-  if (status) query.status = status;
+  // Entry-based query: docs where THIS seller has an entry. (Legacy docs with
+  // no sellers[] entries are simply not matched — that's fine.)
+  const baseQuery = { "sellers.seller": req.user._id };
+  // Filter by this seller's own entry status (not the top-level aggregate),
+  // so a seller only sees rows where *their* entry matches the selected tab.
+  if (status) baseQuery.sellers = { $elemMatch: { seller: req.user._id, status } };
 
-  const returns = await ReturnRequest.find(query)
+  const returns = await ReturnRequest.find(baseQuery)
     .populate("order", "orderStatus paymentStatus totalPrice")
     .populate("user", "name email phone")
     .populate("items.product", "name images")
+    .populate("sellers.seller", "name email")
     .sort({ createdAt: -1 })
     .limit(100)
     .lean();
 
-  // Keep only the items that belong to THIS seller, with the customer's name
+  // Surface the seller's own entry (status/amount/items) alongside the doc.
   const rows = returns
     .map((r) => {
-      const sellerItems = (r.items || []).filter(
-        (item) => item.product && String(item.product._id || item.product) && productIds.some((id) => String(id) === String(item.product._id || item.product))
-      );
-      return { ...r, sellerItems };
+      // e.seller is a populated User doc after populate; fall back to the raw
+      // ObjectId (pre-populate or when populate resolves null).
+      const entry = (r.sellers || []).find((e) => String(e.seller?._id ?? e.seller) === String(req.user._id));
+      return { ...r, myEntry: entry || null };
     })
-    .filter((r) => r.sellerItems.length > 0);
+    .filter((r) => r.myEntry);
 
-  const pendingCount = await ReturnRequest.countDocuments({ ...query, status: "pending" });
+  // Pending = this seller's entry is still waiting on their action.
+  const PENDING_STATES = ["requested", "under_review", "received", "refund_processing"];
+  const pendingCount = await ReturnRequest.countDocuments({
+    sellers: { $elemMatch: { seller: req.user._id, status: { $in: PENDING_STATES } } },
+  });
 
   res.json({ success: true, returns: rows, pendingCount });
 });

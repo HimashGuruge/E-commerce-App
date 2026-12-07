@@ -19,26 +19,27 @@ import {
   initiateReturn,
   getReturnRequests,
   getReturnRequestById,
-  approveReturn,
-  rejectReturn,
-  processRefund,
-  completeReturn,
+  flagReturn,
   messageSellerAboutReturn,
   getMyReturns,
+  cancelMyReturn,
+  shipMyReturn,
 } from "../controller/feedbackController.js";
 import authMiddleware, { adminOnly } from "../middleware/authMiddleware.js";
 
 const router = express.Router();
 
 // ========== RETURN REQUEST ROUTES (must be before :id routes) ==========
+// Customer-initiated returns
 router.post("/returns/initiate", authMiddleware, initiateReturn);
 router.get("/returns/my", authMiddleware, getMyReturns);
+// Customer cancel + ship (their own return)
+router.delete("/returns/:id", authMiddleware, cancelMyReturn);
+router.post("/returns/:id/ship", authMiddleware, shipMyReturn);
+// Admin monitoring (read-only + flag)
 router.get("/returns", adminOnly, getReturnRequests);
-router.get("/returns/:id", adminOnly, getReturnRequestById);
-router.put("/returns/:id/approve", adminOnly, approveReturn);
-router.put("/returns/:id/reject", adminOnly, rejectReturn);
-router.put("/returns/:id/process-refund", adminOnly, processRefund);
-router.put("/returns/:id/complete", adminOnly, completeReturn);
+router.get("/returns/:id", authMiddleware, getReturnRequestById);
+router.post("/returns/:id/flag", adminOnly, flagReturn);
 router.post("/returns/:id/message", adminOnly, messageSellerAboutReturn);
 
 // Feedback routes

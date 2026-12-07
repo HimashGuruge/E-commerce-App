@@ -58,24 +58,102 @@ export const Loginuser = asyncHandler(async (req, res) => {
   sendLoginAlert(user, req).catch((err) => logger.error("Login alert email failed:", err.message));
 });
 
-export const handleGoogleAuth = asyncHandler(async (req, res) => {
-  const { code, error } = req.query;
+const OAUTH_STATE_COOKIE = "google_oauth_state";
+const OAUTH_STATE_MAX_AGE_SEC = 600;
+const PENDING_CODE_TTL_MS = 60 * 1000;
 
+// Short-lived, single-use handoff between the OAuth redirect and the frontend.
+// Keeps the app JWT out of the URL (browser history, referrer, logs).
+const pendingGoogleCodes = new Map();
+
+const GOOGLE_ERROR_MESSAGES = {
+  access_denied: "Google sign-in was cancelled.",
+  invalid_request: "Google sign-in could not start. Please try again.",
+  unauthorized_client: "Google sign-in is not configured correctly.",
+  disabled_response_type: "Google sign-in is not configured correctly.",
+  invalid_scope: "Google sign-in is not configured correctly.",
+  server_error: "Google is temporarily unavailable. Please try again.",
+  temporarily_unavailable: "Google is temporarily unavailable. Please try again.",
+};
+
+const isSecureContext = () =>
+  String(appConfig.backendUrl || "").startsWith("https://") ||
+  String(appConfig.frontendUrl || "").startsWith("https://");
+
+const setOauthStateCookie = (res, nonce) => {
+  const flags = `Path=/; Max-Age=${OAUTH_STATE_MAX_AGE_SEC}; HttpOnly; SameSite=Lax${isSecureContext() ? "; Secure" : ""}`;
+  res.setHeader("Set-Cookie", `${OAUTH_STATE_COOKIE}=${nonce}; ${flags}`);
+};
+
+const clearOauthStateCookie = (res) => {
+  const flags = `Path=/; Max-Age=0; HttpOnly; SameSite=Lax${isSecureContext() ? "; Secure" : ""}`;
+  res.setHeader("Set-Cookie", `${OAUTH_STATE_COOKIE}=; ${flags}`);
+};
+
+const readOauthStateCookie = (req) => {
+  const header = req.headers.cookie;
+  if (!header) return null;
+  for (const part of header.split(";")) {
+    const sep = part.indexOf("=");
+    if (sep === -1) continue;
+    if (part.slice(0, sep).trim() === OAUTH_STATE_COOKIE) return part.slice(sep + 1).trim();
+  }
+  return null;
+};
+
+const statesMatch = (a, b) => {
+  if (typeof a !== "string" || typeof b !== "string") return false;
+  const bufA = Buffer.from(a);
+  const bufB = Buffer.from(b);
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+};
+
+const prunePendingCodes = () => {
+  const now = Date.now();
+  for (const [code, entry] of pendingGoogleCodes) {
+    if (entry.expiresAt <= now) pendingGoogleCodes.delete(code);
+  }
+};
+
+const redirectGoogleError = (res, message) =>
+  res.redirect(`${appConfig.frontendUrl}/login?error=${encodeURIComponent(message)}`);
+
+export const handleGoogleAuth = asyncHandler(async (req, res) => {
   const { authUrl, tokenUrl, userInfoUrl, redirectUri, clientId, clientSecret, scopes } = googleOAuthConfig;
 
-  // Initiate: no code param, redirect to Google
+  if (!clientId || !clientSecret) {
+    logger.error("Google OAuth is missing GOOGLE_CLIENT_ID or GOOGLE_CLIENT_SECRET");
+    return redirectGoogleError(res, "Google sign-in is not configured. Please sign in with email.");
+  }
+
+  const { code, error, state } = req.query;
+
+  // Initiate: no code param, redirect to Google with a CSRF nonce bound to this browser.
   if (!code && !error) {
-    const url = `${authUrl}?client_id=${clientId}&redirect_uri=${encodeURIComponent(redirectUri)}&response_type=code&scope=${encodeURIComponent(scopes.join(" "))}&access_type=offline&prompt=consent`;
+    const nonce = crypto.randomBytes(32).toString("base64url");
+    setOauthStateCookie(res, nonce);
+    const url =
+      `${authUrl}?client_id=${clientId}&redirect_uri=${encodeURIComponent(redirectUri)}` +
+      `&response_type=code&scope=${encodeURIComponent(scopes.join(" "))}` +
+      `&state=${encodeURIComponent(nonce)}`;
     return res.redirect(url);
   }
 
-  // Callback: handle error or code
+  clearOauthStateCookie(res);
+
   if (error) {
-    return res.redirect(`${appConfig.frontendUrl}/login?error=google_${error}`);
+    logger.warn(`Google OAuth returned error: ${error}`);
+    return redirectGoogleError(res, GOOGLE_ERROR_MESSAGES[error] || "Google sign-in failed. Please try again.");
   }
 
   if (!code) {
-    return res.redirect(`${appConfig.frontendUrl}/login?error=auth_failed`);
+    return redirectGoogleError(res, "Google sign-in failed. Please try again.");
+  }
+
+  if (!statesMatch(readOauthStateCookie(req), state)) {
+    logger.warn("Google OAuth state mismatch — possible login CSRF, request rejected");
+    return redirectGoogleError(res, "Google sign-in session expired. Please try again.");
   }
 
   try {
@@ -91,28 +169,43 @@ export const handleGoogleAuth = asyncHandler(async (req, res) => {
       }),
     });
 
-    const tokenData = await tokenRes.json();
+    const tokenData = await tokenRes.json().catch(() => ({}));
 
-    if (!tokenData.access_token) {
-      return res.redirect(`${appConfig.frontendUrl}/login?error=invalid_token`);
+    if (!tokenRes.ok || !tokenData.access_token) {
+      logger.error("Google token exchange failed:", tokenData.error || `HTTP ${tokenRes.status}`);
+      return redirectGoogleError(res, "Google sign-in failed. Please try again.");
     }
 
     const userInfoRes = await fetch(userInfoUrl, {
       headers: { Authorization: `Bearer ${tokenData.access_token}` },
     });
 
-    const payload = await userInfoRes.json();
+    const payload = await userInfoRes.json().catch(() => ({}));
 
-    if (!payload.email) {
-      return res.redirect(`${appConfig.frontendUrl}/login?error=auth_failed`);
+    if (!userInfoRes.ok || !payload.email) {
+      logger.error("Google profile lookup failed:", `HTTP ${userInfoRes.status}`);
+      return redirectGoogleError(res, "Google sign-in failed. Please try again.");
     }
 
-    let user = await User.findOne({ email: payload.email });
+    // Without this, any Google account can claim an unverified email and take
+    // over an existing local account.
+    if (payload.email_verified !== true) {
+      logger.warn("Google sign-in refused for unverified email");
+      return redirectGoogleError(res, "Your Google account email is not verified.");
+    }
+
+    const email = String(payload.email).toLowerCase();
+    const user = await User.findOne({ email });
+
+    if (user && user.status !== "active") {
+      logger.warn(`Google sign-in refused for account status "${user.status}": ${email}`);
+      return redirectGoogleError(res, "Your account is not active. Please contact support.");
+    }
 
     if (!user) {
-      user = await User.create({
-        name: payload.name || payload.email.split("@")[0],
-        email: payload.email,
+      await User.create({
+        name: payload.name || email.split("@")[0],
+        email,
         profileImage: payload.picture,
         googleId: payload.id,
       });
@@ -122,18 +215,47 @@ export const handleGoogleAuth = asyncHandler(async (req, res) => {
       await user.save();
     }
 
-const token = generateToken(user);
-
     // Send login alert email (non-blocking) BEFORE redirect
     sendLoginAlert(user, req).catch((err) => logger.error("Login alert email failed:", err.message));
 
-    res.redirect(
-      `${appConfig.frontendUrl}/login?token=${encodeURIComponent(token)}&role=${user.role}`
-    );
+    prunePendingCodes();
+    const pendingCode = crypto.randomBytes(32).toString("base64url");
+    pendingGoogleCodes.set(pendingCode, {
+      token: generateToken(user),
+      role: user.role,
+      expiresAt: Date.now() + PENDING_CODE_TTL_MS,
+    });
+
+    return res.redirect(`${appConfig.frontendUrl}/login?code=${encodeURIComponent(pendingCode)}`);
   } catch (err) {
     logger.error("Google OAuth error:", err);
-    res.redirect(`${appConfig.frontendUrl}/login?error=auth_failed`);
+    return redirectGoogleError(res, "Google sign-in failed. Please try again.");
   }
+});
+
+export const exchangeGoogleCode = asyncHandler(async (req, res) => {
+  const { code } = req.body;
+
+  if (typeof code !== "string" || !code) {
+    res.status(400);
+    throw new Error("Missing authorization code");
+  }
+
+  prunePendingCodes();
+  const entry = pendingGoogleCodes.get(code);
+  pendingGoogleCodes.delete(code);
+
+  if (!entry || entry.expiresAt < Date.now()) {
+    res.status(401);
+    throw new Error("Google sign-in expired. Please try again.");
+  }
+
+  res.json({
+    success: true,
+    token: entry.token,
+    role: entry.role,
+    message: "Login successful",
+  });
 });
 
 export const createNewUser = asyncHandler(async (req, res) => {

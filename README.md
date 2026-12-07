@@ -59,6 +59,22 @@ This is a full-stack, production-style e-commerce site built from the ground up.
 
 ---
 
+## Security
+
+- **Password hashing** — passwords are hashed with bcrypt (salt, 10 rounds) before storage; the plain text never reaches the database.
+- **JWT auth** — login issues a signed JWT; every protected API route verifies the token and re-checks the user in the database. Missing or invalid token = 401.
+- **Role guards** — `adminOnly`, `sellerOnly` and `sellerOrAdmin` middleware on every route that needs a role. Wrong role = 403.
+- **CORS** — both the REST API and the Socket.IO server only accept requests from the configured frontend origin.
+- **Helmet** — security headers on every response.
+- **Rate limiting** — `express-rate-limit` on login (20 / 15 min), chat send (30 / min) and a global API limit (2000 / 15 min). Skipped outside production so dev and test traffic stays smooth.
+- **Request size cap** — JSON and URL-encoded bodies are limited to 2 MB.
+- **Upload validation** — every upload endpoint has its own rules (field name, max file count, allowed MIME types). The file extension must match its declared MIME type, and files are capped at 15 MB (`MAX_UPLOAD_MB`).
+- **Stripe webhook verification** — payment webhooks are signature-checked with `stripe.webhooks.constructEvent`; an order is only marked paid after Stripe itself confirms it.
+- **Socket.IO auth** — every socket connection must present a valid JWT at handshake. Users join only their own private room, so chats and notifications do not leak between accounts.
+- **Secrets** — all keys live in git-ignored `.env` files; the repo ships only `.env.example` templates with placeholders.
+
+---
+
 ## Tech stack
 
 | Part     | Tech |

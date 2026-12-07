@@ -28,8 +28,10 @@ import {
 import NotificationWidget from "@/components/utils/NotificationWidget.jsx";
 import { getCartWithTotals } from "@/components/utils/Cart.jsx";
 import { getPublicSettings } from "@/utils/siteSettings";
+import { useLanguage } from "@/utils/LanguageContext";
 
 export default function Navbar() {
+  const { lang, setLang, t } = useLanguage();
   const [user, setUser] = useState(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [isSeller, setIsSeller] = useState(false);
@@ -314,27 +316,27 @@ export default function Navbar() {
   return (
     <>
       {/* Top Bar - Daraz Style - Hidden on mobile, visible desktop */}
-      <div className="fixed top-0 left-0 w-full z-[60] text-xs h-12 hidden lg:block" style={{ backgroundColor: 'var(--topbar-bg)', color: 'var(--topbar-text)' }}>
-        <div className="max-w-[1400px] mx-auto px-6 flex justify-end items-center h-full gap-4">
+      <div className="fixed top-0 left-0 w-full z-[60] text-xs h-11 hidden lg:block backdrop-blur-md bg-white/70 border-b border-slate-200/70" style={{ color: '#475569' }}>
+        <div className="max-w-[1400px] mx-auto px-6 flex justify-end items-center h-full gap-2.5">
           {isSeller ? (
-            <Link to="/seller/dashboard" className="px-4 py-2 navbar-text-base hover:text-brand-600 transition-colors font-semibold">
-               🏪 Seller Center
+            <Link to="/seller/dashboard" className="px-4 py-1.5 rounded-full font-semibold text-slate-600 hover:text-brand-700 hover:bg-slate-100 transition-all duration-200">
+               🏪 {t("sellerCenter")}
             </Link>
           ) : (settings?.navbar?.sellerLinkEnabled !== false && (
             <Link
               to="/become-seller"
-              className={`px-4 py-2 transition-colors ${settings?.navbar?.sellerLinkColor ? "" : "navbar-text-base"} hover:text-brand-600`}
+              className={`px-5 py-1.5 rounded-full font-semibold border border-brand-200 bg-brand-50/60 text-brand-700 hover:bg-brand-100 hover:border-brand-300 hover:shadow-sm transition-all duration-200 ${settings?.navbar?.sellerLinkColor ? "" : ""}`}
               style={settings?.navbar?.sellerLinkColor ? { color: settings.navbar.sellerLinkColor } : undefined}
             >
-               Become a Seller
+               {t("becomeSeller")}
              </Link>
           ))}
           <div
-            className="relative px-4 py-2 hover:text-brand-600 cursor-pointer"
+            className="relative px-4 py-1.5 rounded-full text-slate-600 hover:text-brand-700 hover:bg-slate-100 cursor-pointer transition-all duration-200"
             onMouseEnter={() => setShowHelpMenu(true)}
             onMouseLeave={() => setShowHelpMenu(false)}
           >
-            <span>Help & Support</span>
+            <span>{t("helpSupport")}</span>
             {showHelpMenu && (
               <div className="absolute top-full right-0 w-64 bg-white shadow-xl rounded-b-lg border border-slate-100 py-2 z-50">
                 <Link to="/help" className="block px-5 py-2 text-slate-600 hover:bg-slate-50 text-sm">
@@ -354,16 +356,16 @@ export default function Navbar() {
           </div>
           {!user ? (
             <>
-              <Link to="/login" className="px-4 py-2 navbar-text-base hover:text-brand-600 transition-colors">
+              <Link to="/login" className="px-4 py-1.5 rounded-full text-slate-600 hover:text-brand-700 hover:bg-slate-100 transition-all duration-200">
                  Login
                 </Link>
-                <Link to="/signup" className="px-4 py-2 navbar-text-base hover:text-brand-600 transition-colors">
-                 Sign Up
+                <Link to="/signup" className="px-4 py-1.5 rounded-full text-slate-600 hover:text-brand-700 hover:bg-slate-100 transition-all duration-200">
+                 {t("signUp")}
                </Link>
             </>
           ) : (
             <div
-              className="relative px-4 py-2 hover:text-brand-600 cursor-pointer"
+              className="relative px-4 py-1.5 rounded-full text-slate-600 hover:text-brand-700 hover:bg-slate-100 cursor-pointer transition-all duration-200"
               onMouseEnter={() => setShowAccountMenu(true)}
               onMouseLeave={() => setShowAccountMenu(false)}
             >
@@ -379,31 +381,31 @@ export default function Navbar() {
                     Manage My Account
                   </Link>
                   <Link to="/orders" className="block px-5 py-2 text-slate-600 hover:bg-slate-50 text-sm">
-                    My Orders
+                    {t("myOrders")}
                   </Link>
                   <Link to="/wishlist" className="block px-5 py-2 text-slate-600 hover:bg-slate-50 text-sm">
-                    My Wishlist
+                    {t("myWishlist")}
                   </Link>
                   <button onClick={handleLogout} className="block w-full text-left px-5 py-2 text-slate-600 hover:bg-slate-50 text-sm">
-                    Logout
+                    {t("logout")}
                   </button>
                 </div>
               )}
             </div>
           )}
           <div
-            className="relative px-4 py-2 hover:text-brand-600 cursor-pointer"
+            className="relative px-4 py-1.5 rounded-full text-slate-600 hover:text-brand-700 hover:bg-slate-100 cursor-pointer transition-all duration-200"
             onMouseEnter={() => setShowLangMenu(true)}
             onMouseLeave={() => setShowLangMenu(false)}
           >
-            <span>EN</span>
+            <span>{lang === "si" ? "SI" : "EN"}</span>
             {showLangMenu && (
               <div className="absolute top-full right-0 w-40 bg-white shadow-xl rounded-b-lg border border-slate-100 py-2 z-50">
-                <button className="block w-full text-left px-5 py-2 text-slate-600 hover:bg-slate-50 text-sm">
-                  EN / English
+                <button onClick={() => { setLang("en"); setShowLangMenu(false); }} className="block w-full text-left px-5 py-2 text-slate-600 hover:bg-slate-50 text-sm">
+                  {t("languageEnglish")}
                 </button>
-                <button className="block w-full text-left px-5 py-2 text-slate-600 hover:bg-slate-50 text-sm">
-                  SI / Sinhala
+                <button onClick={() => { setLang("si"); setShowLangMenu(false); }} className="block w-full text-left px-5 py-2 text-slate-600 hover:bg-slate-50 text-sm">
+                  {t("languageSinhala")}
                 </button>
               </div>
             )}
@@ -413,10 +415,10 @@ export default function Navbar() {
 
       {/* Main Navbar with Search */}
       <nav
-        className="fixed top-0 lg:top-12 left-0 w-full z-50 backdrop-blur-md py-2"
+        className="fixed top-0 lg:top-11 left-0 w-full z-50 backdrop-blur-2xl bg-gradient-to-r from-white/40 via-white/55 to-white/35 ring-1 ring-white/50 border-b border-white/60 shadow-[0_8px_32px_rgba(15,23,42,0.14)] py-2"
         style={{ backgroundColor: 'var(--navbar-bg)', height: 'var(--navbar-height, 60px)', paddingTop: 'var(--navbar-pad, 8px)', paddingBottom: 'var(--navbar-pad, 8px)' }}
       >
-        <div className="max-w-[1400px] mx-auto px-2 lg:px-6 flex items-center gap-2 lg:gap-6 h-full">
+        <div className="max-w-[1400px] mx-auto px-2 lg:px-6 flex items-center gap-2 lg:gap-5 h-full">
           {/* Logo */}
           <Link
             to="/"
@@ -425,7 +427,7 @@ export default function Navbar() {
             aria-label="Go to homepage"
           >
             <div
-              className="rounded-[12px] flex items-center justify-center font-bold shadow-md overflow-hidden group-hover:rotate-6 transition-transform"
+              className="rounded-2xl flex items-center justify-center font-bold shadow-lg shadow-brand-500/30 overflow-hidden group-hover:rotate-6 group-hover:scale-105 transition-all"
               style={{ width: 'var(--navbar-logo, 32px)', height: 'var(--navbar-logo, 32px)', backgroundColor: 'var(--navbar-logo-bg, var(--color-brand-500))', color: 'var(--navbar-letter-color, #ffffff)', fontSize: 'var(--navbar-letter, 18px)' }}
             >
               {settings?.logo ? (
@@ -434,7 +436,7 @@ export default function Navbar() {
                 (settings?.iconLetter && settings.iconLetter !== "M") ? settings.iconLetter : ((settings?.brandName || "M").trim().charAt(0) || "M").toUpperCase()
               )}
             </div>
-            <span className="font-black tracking-[-0.5px] hidden lg:block" style={{ fontSize: 'var(--navbar-brand-size, 20px)', color: 'var(--navbar-brand, var(--color-brand-500))' }}>
+            <span className="font-black text-lg lg:text-xl tracking-tight hidden lg:block" style={{ fontSize: 'var(--navbar-brand-size, 20px)', color: 'var(--navbar-brand, var(--color-brand-500))' }}>
               {settings?.brandName || "MYBRAND"}
             </span>
           </Link>
@@ -443,7 +445,7 @@ export default function Navbar() {
           <form onSubmit={handleSearch} className="flex-1 max-w-xl lg:max-w-2xl">
             <div className="relative">
               <div
-                className="flex items-center rounded-full border transition-shadow focus-within:shadow-md"
+                className="flex items-center rounded-2xl border border-slate-200 bg-slate-50/70 transition-all focus-within:border-brand-400 focus-within:bg-white focus-within:ring-4 focus-within:ring-brand-100"
                 style={{ backgroundColor: 'var(--navbar-search-bg, #ffffff)', borderColor: 'var(--navbar-search-border, #e2e8f0)' }}
               >
                 <div className="flex-1 relative">
@@ -457,17 +459,17 @@ export default function Navbar() {
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     onFocus={() => searchQuery.length >= 2 && setShowSuggestions(true)}
-                    placeholder="Search"
+                    placeholder={t("search")}
                     className="w-full text-xs lg:text-sm pl-10 lg:pl-12 py-1.5 lg:py-3 bg-transparent outline-none placeholder:opacity-60"
                     style={{ color: 'var(--navbar-search-text, #0f172a)' }}
                   />
                 </div>
                 <button
                   type="submit"
-                  className="px-3 lg:px-6 py-1.5 lg:py-3 font-semibold text-xs lg:text-sm rounded-full hover:opacity-90 active:scale-95 transition"
-                  style={{ backgroundColor: 'var(--navbar-search-btn, var(--color-brand-500))', color: 'var(--navbar-search-btn-text, #ffffff)' }}
+                  className="px-5 lg:px-7 py-2 lg:py-2.5 font-bold text-xs lg:text-sm rounded-full hover:brightness-110 hover:shadow-lg active:scale-95 transition duration-200"
+                  style={{ backgroundColor: 'var(--navbar-search-btn, #4f46e5)', color: 'var(--navbar-search-btn-text, #ffffff)' }}
                 >
-                  <span className="hidden lg:inline">SEARCH</span>
+                  <span className="hidden lg:inline">{t("searchBtn")}</span>
                   <span className="lg:hidden"><Search size={15} style={{ fill: 'var(--navbar-search-btn-text, #ffffff)' }} /></span>
                 </button>
               </div>
@@ -520,7 +522,7 @@ export default function Navbar() {
           {/* Cart Icon */}
           <Link
             to="/viewcart"
-            className="relative p-1 lg:p-2 transition-colors"
+            className="relative p-2.5 rounded-full bg-white/50 backdrop-blur-md border border-white/60 hover:bg-brand-50 hover:border-brand-200 transition-all duration-200 active:scale-90"
             style={{ color: 'var(--navbar-cart, var(--navbar-text))' }}
             aria-label="Shopping cart"
           >
@@ -573,7 +575,7 @@ export default function Navbar() {
                 aria-label="Logout"
               >
                 <RxExit size={18} className="text-red-500" />
-                <span className="hidden xl:inline text-sm font-medium">Logout</span>
+                <span className="hidden xl:inline text-sm font-medium">{t("logout")}</span>
               </button>
             </div>
           )}
@@ -582,19 +584,19 @@ export default function Navbar() {
             <div className="hidden lg:flex items-center gap-2">
               <Link
                 to="/login"
-                className="text-sm font-semibold px-3 py-2 transition-colors hover:opacity-80"
+                className="text-sm font-semibold px-4 py-2 rounded-full text-slate-700 hover:bg-slate-100 transition-all"
                 style={{ color: 'var(--navbar-login, var(--navbar-text))' }}
                 aria-label="Login"
               >
-                Login
+                {t("login")}
               </Link>
               <Link
                 to="/signup"
-                className="px-4 py-2 rounded-xl text-sm font-bold transition-all shadow-md active:scale-95"
+                className="px-5 py-2.5 rounded-full text-sm font-bold transition-all shadow-lg shadow-brand-600/40 hover:shadow-xl hover:-translate-y-0.5 active:scale-95"
                 style={{ backgroundColor: 'var(--navbar-signup, var(--color-brand-600))', color: 'var(--navbar-signup-text, #ffffff)' }}
                 aria-label="Sign up"
               >
-                Sign Up
+                {t("signUp")}
               </Link>
             </div>
           )}
@@ -707,7 +709,7 @@ export default function Navbar() {
                         className="w-full py-3 px-4 bg-brand-600 text-white text-center rounded-xl font-bold hover:bg-brand-700 transition-all active:scale-98"
                         aria-label="Login"
                       >
-                        Login
+                        {t("login")}
                       </Link>
                       <Link
                         to="/signup"
@@ -715,7 +717,7 @@ export default function Navbar() {
                          className="w-full py-3 px-4 bg-white text-brand-600 text-center rounded-xl font-bold border-2 border-brand-600 hover:bg-brand-50 transition-all active:scale-98"
                         aria-label="Sign up"
                       >
-                        Create Account
+                        {t("signUp")}
                       </Link>
                       <p className="text-xs text-center text-slate-500 mt-2">
                         Join us to get exclusive offers!
@@ -753,7 +755,7 @@ export default function Navbar() {
                       label={
                         <div className="flex items-center gap-3">
                           <Package size={18} className="text-slate-500" />
-                          <span>My Orders</span>
+                          <span>{t("myOrders")}</span>
                           {hasUpdates && (
                             <span className="ml-auto w-2 h-2 bg-red-600 rounded-full animate-pulse"></span>
                           )}
@@ -773,7 +775,7 @@ export default function Navbar() {
                         label={
                           <div className="flex items-center gap-3">
                             <Store size={18} className="text-slate-500" />
-                            <span>Seller Center</span>
+                            <span>{t("sellerCenter")}</span>
                           </div>
                         }
                         active={location.pathname === "/seller/dashboard"}
@@ -800,7 +802,7 @@ export default function Navbar() {
                       label={
                         <div className="flex items-center gap-3">
                           <Heart size={18} className="text-slate-500" />
-                          <span>My Wishlist</span>
+                          <span>{t("myWishlist")}</span>
                         </div>
                       }
                       active={location.pathname === "/wishlist"}
@@ -856,7 +858,7 @@ export default function Navbar() {
                     >
                       <div className="flex items-center gap-3">
                         <LogOut size={18} />
-                        <span>Logout</span>
+                        <span>{t("logout")}</span>
                       </div>
                       <ChevronRight size={16} className="opacity-50 text-slate-400" />
                     </button>

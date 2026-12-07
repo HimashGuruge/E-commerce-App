@@ -36,6 +36,15 @@ import {
   adminGetSellerDetail,
 } from "../controller/sellerController.js";
 import {
+  sellerApproveReturn,
+  sellerRejectReturn,
+  sellerMarkReceived,
+  sellerInspectReturn,
+  sellerStartRefund,
+  sellerCompleteRefund,
+  sellerCompleteReturn,
+} from "../controller/feedbackController.js";
+import {
   getSellerCommissionBalanceC,
   getSellerCommissionPaymentsC,
   submitCommissionPaymentC,
@@ -59,6 +68,14 @@ router.get("/products", sellerOnly, getSellerProducts);
 router.get("/orders", sellerOnly, getSellerOrders);
 router.put("/orders/:orderId/status", sellerOnly, sellerUpdateOrderStatus);
 router.get("/returns", sellerOnly, getSellerReturns);
+// Seller acts only on their own entry in a return (no skips, no duplicates)
+router.put("/returns/:id/approve", sellerOnly, sellerApproveReturn);
+router.put("/returns/:id/reject", sellerOnly, sellerRejectReturn);
+router.put("/returns/:id/received", sellerOnly, sellerMarkReceived);
+router.put("/returns/:id/inspect", sellerOnly, sellerInspectReturn);
+router.put("/returns/:id/refund-start", sellerOnly, sellerStartRefund);
+router.put("/returns/:id/refund-complete", sellerOnly, sellerCompleteRefund);
+router.put("/returns/:id/complete", sellerOnly, sellerCompleteReturn);
 router.get("/earnings", sellerOnly, getSellerEarnings);
 router.get("/messages", sellerOnly, getSellerMessages);
 router.get("/messages/unread", sellerOnly, getSellerUnreadCount);

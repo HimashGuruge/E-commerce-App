@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { User, Mail, Lock, ShieldCheck, Loader2, AlertTriangle } from "lucide-react";
+import { User, Mail, Lock, ShieldCheck, Loader2, Palette, Rocket, CheckCircle2 } from "lucide-react";
 import api from "@/utils/api";
 import { apiError, showSuccess, showWarning, showInfo } from "@/utils/notify";
 
@@ -20,7 +20,6 @@ export default function SetupAdmin() {
         if (cancelled) return;
         const required = !!data.success && !!data.setupRequired;
         setSetupRequired(required);
-        if (required) showWarning("Alert: You need to create an account first — no admin exists yet.");
         setLoading(false);
       })
       .catch(() => {
@@ -90,21 +89,38 @@ export default function SetupAdmin() {
 
   return (
     <div className="min-h-screen bg-gray-50 flex items-center justify-center p-6">
-      <div className="w-full max-w-md bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
-        <div className="p-8">
-          <div className="flex items-start gap-3 bg-amber-50 border border-amber-200 text-amber-900 rounded-xl px-4 py-3 mb-6">
-            <AlertTriangle className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
-            <div>
-              <p className="text-sm font-bold">Alert: You need to create an account first</p>
-              <p className="text-xs text-amber-700 mt-1">No admin account exists yet. Create one now — this is a one-time setup before you can use the site.</p>
-            </div>
+      <div className="w-full max-w-lg bg-white rounded-3xl shadow-sm border border-gray-200 overflow-hidden">
+        <div className="relative overflow-hidden bg-gradient-to-br from-brand-600 via-brand-700 to-brand-900 text-white px-8 py-9 text-center">
+          <div className="pointer-events-none absolute -top-20 -left-20 w-56 h-56 rounded-full bg-white/10 blur-3xl" />
+          <div className="pointer-events-none absolute -bottom-24 -right-16 w-64 h-64 rounded-full bg-brand-400/30 blur-3xl" />
+          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_0%,rgba(255,255,255,0.18),transparent_60%)]" />
+          <div className="relative">
+            <p className="text-[11px] font-bold tracking-[0.2em] uppercase text-white/80">First-time setup</p>
+            <h1 className="text-3xl font-extrabold mt-2 tracking-tight">Welcome to your store</h1>
+            <p className="text-sm text-white/85 mt-3 max-w-sm mx-auto leading-relaxed">No admin exists yet. Create your admin account to get started — this is a one-time setup.</p>
           </div>
-          <div className="text-center mb-8">
-            <div className="mx-auto mb-4 w-14 h-14 bg-brand-50 rounded-2xl flex items-center justify-center">
-              <ShieldCheck className="h-7 w-7 text-brand-600" />
+        </div>
+        <div className="grid grid-cols-3 divide-x divide-gray-100 border-b border-gray-100">
+          <div className="px-3 py-4 text-center">
+            <div className="mx-auto mb-1.5 w-8 h-8 rounded-full bg-brand-50 text-brand-600 flex items-center justify-center"><ShieldCheck className="h-4 w-4" /></div>
+            <p className="text-[11px] font-semibold text-gray-700">1. Create admin</p>
+          </div>
+          <div className="px-3 py-4 text-center">
+            <div className="mx-auto mb-1.5 w-8 h-8 rounded-full bg-brand-50 text-brand-600 flex items-center justify-center"><Palette className="h-4 w-4" /></div>
+            <p className="text-[11px] font-semibold text-gray-700">2. Brand & settings</p>
+          </div>
+          <div className="px-3 py-4 text-center">
+            <div className="mx-auto mb-1.5 w-8 h-8 rounded-full bg-brand-50 text-brand-600 flex items-center justify-center"><Rocket className="h-4 w-4" /></div>
+            <p className="text-[11px] font-semibold text-gray-700">3. Launch</p>
+          </div>
+        </div>
+        <div className="p-8">
+          <div className="flex items-center gap-2 mb-6">
+            <CheckCircle2 className="h-5 w-5 text-brand-600" />
+            <div>
+              <h2 className="text-lg font-bold text-gray-900 leading-tight">Create your admin account</h2>
+              <p className="text-xs text-gray-500 mt-0.5">You'll manage your store from the admin dashboard after setup.</p>
             </div>
-            <h2 className="text-2xl font-bold text-gray-900">Create Admin Account</h2>
-            <p className="text-gray-500 text-sm mt-2">This is the first time you open the site. Create the admin account to control your store.</p>
           </div>
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-1">

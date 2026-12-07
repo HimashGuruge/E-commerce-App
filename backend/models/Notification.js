@@ -10,7 +10,7 @@ const notificationSchema = new mongoose.Schema(
     },
     type: {
       type: String,
-      enum: ["REVIEW_REMINDER", "ORDER_STATUS", "SELLER_ALERT"],
+      enum: ["REVIEW_REMINDER", "ORDER_STATUS", "SELLER_ALERT", "RETURN_UPDATE"],
       required: true,
     },
     title: { type: String, required: true },

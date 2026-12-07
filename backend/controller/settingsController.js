@@ -26,6 +26,7 @@ export const getPublicSettings = asyncHandler(async (req, res) => {
       fontFamily: config.fontFamily,
       fontUrl: config.fontUrl,
       tagline: config.tagline,
+      setupCompleted: config.setupCompleted || false,
       footerCompanyName: config.footerCompanyName,
       footerSupportEmail: config.footerSupportEmail,
       footerDescription: config.footerDescription,
@@ -78,7 +79,7 @@ export const updateSettings = asyncHandler(async (req, res) => {
     "metaTitle", "metaDescription", "social",
     "emailFromName", "emailFromAddress", "emailProvider", "smtpHost", "smtpPort", "smtpUser", "smtpPass",
     "gmailEmail", "gmailClientId", "gmailClientSecret", "gmailRefreshToken",
-    "navbarBg", "navbarText", "navbarBorder", "topbarBg", "topbarText", "navbar", "shipping", "returnPolicy", "announcement", "newsletter", "appPromo", "sellerDefaults", "filterPanel", "flashSale", "shopHeader", "commissionPayment", "rightSidebar",
+    "navbarBg", "navbarText", "navbarBorder", "topbarBg", "topbarText", "navbar", "shipping", "returnPolicy", "announcement", "newsletter", "appPromo", "sellerDefaults", "filterPanel", "flashSale", "shopHeader", "commissionPayment", "rightSidebar", "setupCompleted",
   ];
   allowed.forEach((field) => {
     if (req.body[field] !== undefined) {
@@ -111,6 +112,10 @@ export const updateSettings = asyncHandler(async (req, res) => {
   }
   // Whitelist + clamp the navbar style before storing (never keep raw client data).
   config.navbar = normalizeNavbarStyle(config.navbar);
+  // Stamp the completion timestamp when the first-time setup flow is finished.
+  if (req.body.setupCompleted !== undefined) {
+    config.setupCompletedAt = req.body.setupCompleted ? new Date() : null;
+  }
   await config.save();
   // Real-time: tell all clients the theme changed so they can refetch public settings
   emitToAll("settings:updated", {});

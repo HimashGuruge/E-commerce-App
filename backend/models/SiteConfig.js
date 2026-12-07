@@ -13,6 +13,10 @@ const siteConfigSchema = new mongoose.Schema(
     fontFamily: { type: String, default: "Inter, system-ui, -apple-system, sans-serif" },
     fontUrl: { type: String, default: "" },
     tagline: { type: String, default: "" },
+    // First-time setup wizard state. False until an admin completes the
+    // first-install onboarding flow; never reset automatically.
+    setupCompleted: { type: Boolean, default: false },
+    setupCompletedAt: { type: Date, default: null },
     footerCompanyName: { type: String, default: "BrandName Inc." },
     footerSupportEmail: { type: String, default: "support@brand.com" },
     footerDescription: { type: String, default: "" },

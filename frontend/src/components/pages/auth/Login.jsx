@@ -1,28 +1,42 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useNavigate, Link, useLocation } from "react-router-dom";
 import { Mail, Lock, LogIn, Loader2 } from "lucide-react";
-import api from "@/utils/api";
-import { apiError, showWarning, showSuccess } from "@/utils/notify";
+import api, { BASE_URL } from "@/utils/api";
+import { apiError, showWarning, showSuccess, showError } from "@/utils/notify";
 
 export default function Login() {
   const navigate = useNavigate();
   const location = useLocation();
   const submittingRef = useRef(false);
+  const oauthHandledRef = useRef(false);
   const [loading, setLoading] = useState(false);
   const [formData, setFormData] = useState({ email: "", password: "" });
 
   useEffect(() => {
-    const params = new URLSearchParams(location.search);
-    const token = params.get("token");
-    const role = params.get("role");
+    if (oauthHandledRef.current) return;
 
-    if (token && role) {
-      localStorage.setItem("token", token);
-      localStorage.setItem("userRole", role);
-      window.dispatchEvent(new Event("authChange"));
-      showSuccess("Welcome back!");
-      navigate(role === "admin" ? "/admin/dashboard" : "/", { replace: true });
+    const params = new URLSearchParams(location.search);
+    const code = params.get("code");
+    const error = params.get("error");
+    if (!code && !error) return;
+
+    oauthHandledRef.current = true;
+
+    if (code) {
+      (async () => {
+        try {
+          const res = await api.post("/api/users/google/exchange", { code });
+          if (res.data.success) handleLoginResponse(res.data);
+        } catch (err) {
+          apiError(err, "Google sign-in failed. Please try again.");
+          navigate("/login", { replace: true });
+        }
+      })();
+      return;
     }
+
+    showError(error);
+    navigate("/login", { replace: true });
   }, [location, navigate]);
 
   const handleLoginResponse = (data) => {
@@ -77,7 +91,7 @@ export default function Login() {
 
             <div className="space-y-4">
               <a
-                href={`${import.meta.env.VITE_BACKEND_URL}/api/users/google`}
+                href={`${BASE_URL}/api/users/google`}
                 className="w-full flex items-center justify-center gap-3 bg-white border border-gray-200 rounded-lg py-3 px-4 hover:bg-gray-50 transition-all"
               >
                 <svg className="w-5 h-5" viewBox="0 0 24 24">

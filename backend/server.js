@@ -73,6 +73,21 @@ if (missingEnv.length > 0) {
   process.exit(1);
 }
 
+// Warn (not exit) about optional integrations so degraded features are obvious.
+const optionalEnv = [
+  "GOOGLE_CLIENT_ID",
+  "GOOGLE_CLIENT_SECRET",
+  "BACKEND_URL",
+  "FRONTEND_URL",
+  "STRIPE_SECRET_KEY",
+  "SUPABASE_URL",
+  "SUPABASE_SERVICE_KEY",
+  "EMAIL_USER",
+].filter((k) => !process.env[k]);
+if (optionalEnv.length > 0) {
+  logger.warn(`Optional env vars not set — related features degraded: ${optionalEnv.join(", ")}`);
+}
+
 connectDB().then(() => migrateAddressFields().catch((e) => logger.error("Address migration failed:", e)));
 startTrackingCron();
 startPayoutCron();
@@ -152,6 +167,7 @@ const authLimiter = rateLimit({
   legacyHeaders: false,
 });
 app.use("/api/users/login", authLimiter);
+app.use("/api/users/google/exchange", authLimiter);
 app.use("/api/setup/admin", authLimiter);
 app.use("/api/messages/sendmessage", rateLimit({
   windowMs: 60 * 1000,
