@@ -11,7 +11,7 @@ import {
   getSellerConversation,
   sendSellerChatMessage,
 } from "../controller/messageController.js";
-import authMiddleware from "../middleware/authMiddleware.js";
+import authMiddleware, { adminOnly } from "../middleware/authMiddleware.js";
 
 const router = express.Router();
 
@@ -20,10 +20,10 @@ router.post("/sendmessage", authMiddleware, sendUserMessage);
 router.get("/getmessages", authMiddleware, getUserMessages);
 router.get("/initialize", authMiddleware, initializeChat); // Initialize chat
 
-// ✅ User notification routes
-router.get("/admin-unread-count", authMiddleware, getAdminUnreadCount);
+// ✅ Admin notification routes (admin only)
+router.get("/admin-unread-count", authMiddleware, adminOnly, getAdminUnreadCount);
 router.get("/unread-chat-count", authMiddleware, getUserUnreadCount);
-router.post("/mark-admin-read", authMiddleware, markAdminNotificationsAsRead);
+router.post("/mark-admin-read", authMiddleware, adminOnly, markAdminNotificationsAsRead);
 router.put("/mark-user-read", authMiddleware, markUserMessagesAsRead);
 
 // ✅ Buyer<->seller chat ("Chat Now" on the product page)

@@ -48,7 +48,6 @@ router.post('/admin/seller/:userId', adminOnly, adminSendSellerAlert);        //
 router.post('/seller/reply/:id', sellerOnly, replyToSellerAlert);             // Seller replies to one own alert (shows in admin Notification center)
 router.post('/seller/mark-all-read', sellerOnly, markAllSellerAlertsRead);    // Seller marks all own alerts read
 router.patch('/seller/read/:id', sellerOnly, markSellerAlertRead);            // Seller marks one own alert read
-router.get('/seller', sellerOnly, getSellerAlerts);                          // Seller's alerts, newest first
 
 // ========== ADMIN NOTIFICATION ROUTES ==========
 // These are for admin dashboard

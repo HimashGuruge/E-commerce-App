@@ -107,10 +107,10 @@ router.post('/settings', authMiddleware, settingsUpload, async (req, res) => {
 
 /**
  * @route   POST /api/upload/media
- * @desc    Upload general media (products, categories, ads, etc.)
- * @access  Public
+ * @desc    Upload general media (products, categories, ads, etc.) (requires login)
+ * @access  Private
  */
-router.post('/media', singleUpload, async (req, res) => {
+router.post('/media', authMiddleware, singleUpload, async (req, res) => {
   if (!req.file) {
     return handleUploadError(req, res);
   }
@@ -126,10 +126,10 @@ router.post('/media', singleUpload, async (req, res) => {
 
 /**
  * @route   POST /api/upload/category
- * @desc    Upload category image
- * @access  Public
+ * @desc    Upload category image (requires login)
+ * @access  Private
  */
-router.post('/category', singleUpload, async (req, res) => {
+router.post('/category', authMiddleware, singleUpload, async (req, res) => {
   if (!req.file) {
     return handleUploadError(req, res);
   }

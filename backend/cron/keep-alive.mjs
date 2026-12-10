@@ -1,4 +1,11 @@
 import { createClient } from '@supabase/supabase-js'
+import dotenv from 'dotenv'
+import path from 'path'
+import { fileURLToPath } from 'url'
+
+// Load backend/.env explicitly so this script works from any working directory.
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
+dotenv.config({ path: path.join(__dirname, '..', '.env') })
 
 // Read from backend/.env (set when STORAGE=supabase). Never hard-code keys here.
 const SUPABASE_URL = process.env.SUPABASE_URL
