@@ -357,7 +357,7 @@ export default function Navbar() {
           {!user ? (
             <>
               <Link to="/login" className="px-4 py-1.5 rounded-full text-slate-600 hover:text-brand-700 hover:bg-slate-100 transition-all duration-200">
-                 Login
+                 {t("login")}
                 </Link>
                 <Link to="/signup" className="px-4 py-1.5 rounded-full text-slate-600 hover:text-brand-700 hover:bg-slate-100 transition-all duration-200">
                  {t("signUp")}
@@ -365,7 +365,7 @@ export default function Navbar() {
             </>
           ) : (
             <div
-              className="relative px-4 py-1.5 rounded-full text-slate-600 hover:text-brand-700 hover:bg-slate-100 cursor-pointer transition-all duration-200"
+              className="relative px-5 py-2 rounded-full font-semibold text-slate-600 hover:text-brand-700 hover:bg-slate-100 cursor-pointer transition-all duration-200"
               onMouseEnter={() => setShowAccountMenu(true)}
               onMouseLeave={() => setShowAccountMenu(false)}
             >
@@ -586,7 +586,7 @@ export default function Navbar() {
                 to="/login"
                 className="text-sm font-semibold px-4 py-2 rounded-full text-slate-700 hover:bg-slate-100 transition-all"
                 style={{ color: 'var(--navbar-login, var(--navbar-text))' }}
-                aria-label="Login"
+                aria-label={t("login")}
               >
                 {t("login")}
               </Link>
@@ -594,7 +594,7 @@ export default function Navbar() {
                 to="/signup"
                 className="px-5 py-2.5 rounded-full text-sm font-bold transition-all shadow-lg shadow-brand-600/40 hover:shadow-xl hover:-translate-y-0.5 active:scale-95"
                 style={{ backgroundColor: 'var(--navbar-signup, var(--color-brand-600))', color: 'var(--navbar-signup-text, #ffffff)' }}
-                aria-label="Sign up"
+                aria-label={t("signUp")}
               >
                 {t("signUp")}
               </Link>
@@ -707,7 +707,7 @@ export default function Navbar() {
                         to="/login"
                         onClick={() => setMenuOpen(false)}
                         className="w-full py-3 px-4 bg-brand-600 text-white text-center rounded-xl font-bold hover:bg-brand-700 transition-all active:scale-98"
-                        aria-label="Login"
+                        aria-label={t("login")}
                       >
                         {t("login")}
                       </Link>
@@ -715,7 +715,7 @@ export default function Navbar() {
                         to="/signup"
                         onClick={() => setMenuOpen(false)}
                          className="w-full py-3 px-4 bg-white text-brand-600 text-center rounded-xl font-bold border-2 border-brand-600 hover:bg-brand-50 transition-all active:scale-98"
-                        aria-label="Sign up"
+                        aria-label={t("signUp")}
                       >
                         {t("signUp")}
                       </Link>
