@@ -7,7 +7,7 @@ import { fileURLToPath } from 'url'
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 dotenv.config({ path: path.join(__dirname, '..', '.env') })
 
-// Read from backend/.env (set when STORAGE=supabase). Never hard-code keys here.
+// Read from backend/.env (SUPABASE_URL / SUPABASE_SERVICE_KEY). Never hard-code keys here.
 const SUPABASE_URL = process.env.SUPABASE_URL
 const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY
 

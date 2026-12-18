@@ -3,7 +3,7 @@
 [![Live Demo](https://img.shields.io/badge/Live%20Demo-Vercel-A5D4FC?logo=vercel)](https://e-commerce-app-frontend-rouge.vercel.app/)
 [![Frontend](https://img.shields.io/badge/React-19-61DAFB?logo=react)](https://react.dev)
 [![Vite](https://img.shields.io/badge/Vite-5-646CFF?logo=vite)](https://vitejs.dev)
-[![Node](https://img.shields.io/badge/Node.js-18+-339933?logo=nodedotjs)](https://nodejs.org)
+[![Node](https://img.shields.io/badge/Node.js-20+-339933?logo=nodedotjs)](https://nodejs.org)
 [![MongoDB](https://img.shields.io/badge/MongoDB-Mongoose-47A248?logo=mongodb)](https://www.mongodb.com)
 
 > **Live demo:** https://e-commerce-app-frontend-rouge.vercel.app/
@@ -82,10 +82,10 @@ This is a full-stack, production-style e-commerce site built from the ground up.
 | Frontend | React 19, Vite, Tailwind CSS 4, React Router 7, Axios, Socket.IO client, Chart.js, Framer Motion, Quill |
 | Backend  | Node.js (ESM), Express 4, Socket.IO, MongoDB (Mongoose) |
 | Payments | Stripe (secret key + webhook) |
-| Storage  | Local disk or Supabase Storage (configurable) |
+| Storage  | Supabase Storage (all uploads) |
 | Email    | SMTP via Nodemailer |
 | Security | JWT auth, bcryptjs, Helmet, CORS, rate limiting |
-| Testing  | Jest (backend), Vitest + Playwright (frontend) |
+| Testing  | Jest (backend), Vitest (frontend) |
 
 ---
 
@@ -100,7 +100,7 @@ This is a full-stack, production-style e-commerce site built from the ground up.
 │   ├── models/         # Mongoose models
 │   ├── services/       # Socket.io, tracking cron, tracking service
 │   ├── cron/           # Delivery / keep-alive cron jobs
-│   ├── public/         # Uploaded files (local storage fallback)
+│   ├── public/         # Legacy uploads (old image URLs only)
 │   ├── tests/          # Jest tests
 │   ├── utils/          # Logger, helpers
 │   └── server.js       # App entry point
@@ -127,7 +127,7 @@ This is a full-stack, production-style e-commerce site built from the ground up.
 
 ### Prerequisites
 
-- **Node.js 18+** (with `npm`)
+- **Node.js 20+** (with `npm`)
 - **MongoDB** — either a local instance on `mongodb://127.0.0.1:27017` or a cloud Atlas URI
 
 ### Setup
@@ -146,6 +146,7 @@ Edit `backend/.env` and set at least:
 
 - `MONGO_URI` — MongoDB connection string
 - `JWT_SECRET` — a long random string
+- `SUPABASE_URL` + `SUPABASE_SERVICE_KEY` — required for image uploads (all uploads go to Supabase)
 
 ```bash
 npm start                     # Start API on http://localhost:4000 (nodemon)
@@ -208,8 +209,7 @@ If a port is already in use, the servers auto-pick the next one (4001 / 3002) �
 | `EMAIL_HOST` / `EMAIL_PORT` / `EMAIL_USER` / `EMAIL_PASS` / `EMAIL_FROM_NAME` | optional | SMTP for transactional email (Nodemailer) |
 | `STRIPE_SECRET_KEY` | for payments | Stripe API key |
 | `STRIPE_WEBHOOK_SECRET` | for payments | Stripe webhook signing secret |
-| `STORAGE` | no | Empty = local disk, `supabase` = cloud storage |
-| `SUPABASE_URL` / `SUPABASE_SERVICE_KEY` | optional | Supabase storage keys (when `STORAGE=supabase`) |
+| `SUPABASE_URL` / `SUPABASE_SERVICE_KEY` | yes | Supabase keys — required, all uploads go to Supabase |
 | `MAX_UPLOAD_MB` | no | Max upload size in MB, default `15` |
 | `SIM_API_KEY` / `SIM_WORKFLOW_URL` | optional | External package-tracking workflow |
 | `RATE_LIMIT_API_MAX` / `RATE_LIMIT_API_WINDOW_MIN` | no | API rate limit (relaxed for local dev) |
@@ -227,6 +227,6 @@ If a port is already in use, the servers auto-pick the next one (4001 / 3002) �
 ## Notes
 
 - The backend falls back to port `4001` if `4000` is already in use.
-- Set `STORAGE=supabase` in `.env` with Supabase keys to use cloud storage; leave it empty for local disk uploads.
+- All uploads go to Supabase Storage — set `SUPABASE_URL` and `SUPABASE_SERVICE_KEY` in `backend/.env` (required). `backend/public/` is legacy only (old image URLs).
 - Rate limiting is relaxed/skipped outside production mode so local development is smooth.
 - Secret keys live only in your local `.env` files, which are git-ignored. The repo ships `.env.example` templates (placeholders only) — never real credentials.

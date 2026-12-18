@@ -1,15 +1,26 @@
 {
   "jobs": [
     {
-      "name": "auto-deliver",
-      "schedule": "daily at 3:00 AM",
-      "description": "In-process cron (trackingService.js). Auto-delivers orders in 'shipped' status older than 3 days and pushes order:update to buyers."
+      "name": "tracking",
+      "schedule": "0 */6 * * * (every 6 hours, in-process, started by server.js)",
+      "description": "Checks Domex tracking for 'shipped' orders. Marks an order delivered only when the external status is 'delivered' - never by age. Flags stuck orders for visibility."
+    },
+    {
+      "name": "payout",
+      "schedule": "*/30 * * * * (every 30 minutes, in-process, started by server.js)",
+      "description": "Moves due seller collections/payouts to 'eligible_for_payout'. Never marks anything paid - paying out is a separate admin action."
+    },
+    {
+      "name": "delivery-cron",
+      "script": "delivery-cron.mjs",
+      "schedule": "manual only (run: node cron/delivery-cron.mjs)",
+      "description": "Standalone script: auto-delivers orders that have been 'shipped' for 3+ days. Not started by the server."
     },
     {
       "name": "keep-alive",
       "script": "keep-alive.mjs",
-      "schedule": "every 12 hours",
-      "description": "Ping Supabase to prevent project from being paused"
+      "schedule": "manual only (run: node cron/keep-alive.mjs)",
+      "description": "Standalone script: pings Supabase (auth + storage buckets) so the project is not paused. Not started by the server."
     }
   ]
 }
