@@ -231,10 +231,13 @@ export default function OrderPage() {
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [statusFilter, setStatusFilter] = useState("all");
-  const [now, setNow] = useState(Date.now());
+  // Clock starts at 0 and is set inside the effect below — Date.now() is
+  // impure and must not be called during render (react-hooks/purity).
+  const [now, setNow] = useState(0);
 
   // Tick every second only while some order is still inside its 15-min cancel window
   useEffect(() => {
+    setNow(Date.now());
     const needsTick = orders.some((o) => {
       const s = o.orderStatus || o.status || "pending";
       if (s !== "pending" && s !== "processing") return false;

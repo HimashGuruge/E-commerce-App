@@ -113,7 +113,7 @@ export default function SellerEarnings() {
             <span className="text-xs text-shopmuted uppercase tracking-wide">Net Earnings</span>
             <FiBarChart2 className="w-4 h-4 text-shopprimary" />
           </div>
-          <p className="text-[20px] font-bold text-shopgreen">Rs. {(data?.commissionMode === "seller_pays" ? data?.totalRevenue : data?.netEarnings || 0).toLocaleString()}</p>
+          <p className="text-[20px] font-bold text-shopgreen">Rs. {(data?.commissionMode === "seller_pays" ? data?.totalRevenue || 0 : data?.netEarnings || 0).toLocaleString()}</p>
         </div>
       </div>
 

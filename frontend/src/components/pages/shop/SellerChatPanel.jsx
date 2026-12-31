@@ -88,7 +88,7 @@ export default function SellerChatPanel({ sellerUserId, shopName, shopLogo, prod
     }
   };
 
-  const canChat = !!!loadError;
+  const canChat = !loadError;
   const buyerUser = (() => {
     try {
       return JSON.parse(localStorage.getItem("user") || "{}") || {};

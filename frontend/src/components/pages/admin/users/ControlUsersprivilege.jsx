@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect } from "react";
 import api from "@/utils/api";
 import { useNavigate } from "react-router-dom";
 import { jwtDecode } from "jwt-decode";
@@ -124,7 +124,6 @@ export default function ControlUsersprivilege() {
       localStorage.removeItem("token");
       navigate("/login");
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [navigate]);
 
   // Live update: the server sends admin:stats-changed on every user
@@ -144,10 +143,9 @@ export default function ControlUsersprivilege() {
         Promise.all([fetchUsers(), fetchUserStats()]).finally(() => setSyncing(false));
       }
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const fetchUsers = useCallback(async () => {
+  const fetchUsers = async () => {
     try {
       setLoading(true);
       const token = localStorage.getItem("token");
@@ -165,14 +163,14 @@ export default function ControlUsersprivilege() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  };
 
-  const fetchUserStats = useCallback(async () => {
+  const fetchUserStats = async () => {
     try {
       const response = await api.get(`/api/users/stats/summary`);
       if (response.data.success) setStats(response.data.stats);
     } catch (_error) {}
-  }, []);
+  };
 
   const handleRoleChange = (userId, currentRole) => async (event) => {
     const select = event.target;

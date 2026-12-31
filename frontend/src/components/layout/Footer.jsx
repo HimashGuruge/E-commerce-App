@@ -93,7 +93,7 @@ const Footer = () => {
           footerTextColor: s.footerTextColor || "#cbd5e1",
           footerHeadingColor: s.footerHeadingColor || "#ffffff",
           footerLinkHoverColor: s.footerLinkHoverColor || "#ffffff",
-          footerIconColor: s.footerIconColor || base.footerIconColor,
+          footerIconColor: s.footerIconColor || "var(--color-brand-400, #f97316)",
           footerFontSize: s.footerFontSize || "0.875rem",
           footerFontFamily: s.footerFontFamily || "",
           footerLogo: s.footerLogo || "",
