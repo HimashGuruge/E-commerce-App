@@ -11,12 +11,6 @@
       "description": "Moves due seller collections/payouts to 'eligible_for_payout'. Never marks anything paid - paying out is a separate admin action."
     },
     {
-      "name": "delivery-cron",
-      "script": "delivery-cron.mjs",
-      "schedule": "manual only (run: node cron/delivery-cron.mjs)",
-      "description": "Standalone script: auto-delivers orders that have been 'shipped' for 3+ days. Not started by the server."
-    },
-    {
       "name": "keep-alive",
       "script": "keep-alive.mjs",
       "schedule": "manual only (run: node cron/keep-alive.mjs)",
