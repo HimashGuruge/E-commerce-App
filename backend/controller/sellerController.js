@@ -740,6 +740,15 @@ export const adminSetCommission = asyncHandler(async (req, res) => {
       res.status(400);
       throw new Error("commissionRate must be a number between 0 and 100");
     }
+    // Audit trail: only an actual change is recorded, append-only.
+    if (rate !== seller.commissionRate) {
+      seller.rateHistory.push({
+        from: seller.commissionRate,
+        to: rate,
+        changedAt: new Date(),
+        changedBy: req.user._id,
+      });
+    }
     seller.commissionRate = rate;
   }
 
@@ -750,6 +759,14 @@ export const adminSetCommission = asyncHandler(async (req, res) => {
     }
     // A mode change never reclassifies existing collection/payout rows or
     // order snapshots — those keep the rate/mode captured at their own time.
+    if (req.body.commissionMode !== seller.commissionMode) {
+      seller.modeHistory.push({
+        from: seller.commissionMode,
+        to: req.body.commissionMode,
+        changedAt: new Date(),
+        changedBy: req.user._id,
+      });
+    }
     seller.commissionMode = req.body.commissionMode;
   }
 
@@ -798,6 +815,12 @@ export const adminGetSellerDetail = asyncHandler(async (req, res) => {
     throw new Error("Seller not found");
   }
 
+  // Audit trails: resolve who made each change (name only, no secrets).
+  await seller.populate([
+    { path: "rateHistory.changedBy", select: "name" },
+    { path: "modeHistory.changedBy", select: "name" },
+  ]);
+
   const sellerProducts = await Product.find({ seller: seller.user._id })
     .sort({ createdAt: -1 })
     .select("name price stock status approvedByAdmin images createdAt");
@@ -829,6 +852,8 @@ export const adminGetSellerDetail = asyncHandler(async (req, res) => {
       rejectionReason: seller.rejectionReason,
       commissionRate: seller.commissionRate,
       commissionMode: seller.commissionMode,
+      rateHistory: seller.rateHistory,
+      modeHistory: seller.modeHistory,
       businessType: seller.businessType,
       ownerName: seller.ownerName,
       ownerPhone: seller.ownerPhone,

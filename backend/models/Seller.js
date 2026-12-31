@@ -30,6 +30,27 @@ const sellerSchema = new mongoose.Schema(
     // remits it separately (see CommissionPayment). A mode change never
     // reclassifies existing collection/payout rows.
     commissionMode: { type: String, enum: ["deduct", "seller_pays"], default: "deduct" },
+    // Append-only audit trails. Rate and mode histories are kept separate so
+    // each is easy to read. Entries are never edited or deleted; order
+    // snapshots on past orders are unaffected by any of this.
+    rateHistory: [
+      {
+        from: { type: Number, required: true },
+        to: { type: Number, required: true },
+        changedAt: { type: Date, default: Date.now },
+        changedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+        note: { type: String, default: "" },
+      },
+    ],
+    modeHistory: [
+      {
+        from: { type: String, enum: ["deduct", "seller_pays"], required: true },
+        to: { type: String, enum: ["deduct", "seller_pays"], required: true },
+        changedAt: { type: Date, default: Date.now },
+        changedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+        note: { type: String, default: "" },
+      },
+    ],
     totalEarnings: { type: Number, default: 0 },
     availableBalance: { type: Number, default: 0 },
     onboardingCompleted: { type: Boolean, default: false },

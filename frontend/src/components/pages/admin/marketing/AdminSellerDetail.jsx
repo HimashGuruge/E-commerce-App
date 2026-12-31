@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import { FiArrowLeft, FiPackage, FiShoppingCart, FiStar, FiCheck, FiX, FiToggleLeft, FiPercent, FiRefreshCw, FiExternalLink } from "react-icons/fi";
+import { FiArrowLeft, FiPackage, FiShoppingCart, FiStar, FiCheck, FiX, FiToggleLeft, FiPercent, FiRefreshCw, FiExternalLink, FiClock } from "react-icons/fi";
 import api from "@/utils/api";
 import Swal from "sweetalert2";
 import { apiError, showSuccess, confirm, swalTheme } from "@/utils/notify";
@@ -16,6 +16,7 @@ const tabs = [
   { key: "products", label: "Products", icon: FiPackage },
   { key: "orders", label: "Orders", icon: FiShoppingCart },
   { key: "reviews", label: "Reviews", icon: FiStar },
+  { key: "history", label: "Commission History", icon: FiClock },
 ];
 
 export default function AdminSellerDetail() {
@@ -285,6 +286,78 @@ export default function AdminSellerDetail() {
             </div>
           </div>
         );
+      case "history": {
+        const rateHistory = seller?.rateHistory || [];
+        const modeHistory = seller?.modeHistory || [];
+        const fmtDate = (d) => new Date(d).toLocaleString("en-LK", {
+          day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit",
+        });
+        const modeLabel = (m) => (m === "seller_pays" ? "Seller pays" : "Deduct from payouts");
+        return (
+          <div className="grid gap-4">
+            <div className="bg-white rounded-xl shadow-sm border border-slate-100 overflow-hidden">
+              <div className="px-4 py-3 border-b border-slate-100">
+                <h3 className="text-sm font-semibold text-slate-800">Commission rate changes</h3>
+                <p className="text-xs text-slate-400 mt-0.5">Every rate change is recorded here. Past orders keep the rate captured when they were placed.</p>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="bg-slate-50 border-b border-slate-100">
+                      <th className="text-left px-4 py-2.5 font-medium text-slate-600">From</th>
+                      <th className="text-left px-4 py-2.5 font-medium text-slate-600">To</th>
+                      <th className="text-left px-4 py-2.5 font-medium text-slate-600">Changed by</th>
+                      <th className="text-left px-4 py-2.5 font-medium text-slate-600">When</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-50">
+                    {rateHistory.length === 0 ? (
+                      <tr><td colSpan={4} className="px-4 py-8 text-center text-slate-400">No rate changes recorded yet</td></tr>
+                    ) : [...rateHistory].reverse().map((h, i) => (
+                      <tr key={`rate-${i}`} className="hover:bg-slate-50 transition-colors">
+                        <td className="px-4 py-2.5 text-slate-600">{h.from}%</td>
+                        <td className="px-4 py-2.5 font-medium text-slate-800">{h.to}%</td>
+                        <td className="px-4 py-2.5 text-slate-600">{h.changedBy?.name || "—"}</td>
+                        <td className="px-4 py-2.5 text-slate-400 text-xs">{fmtDate(h.changedAt)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            <div className="bg-white rounded-xl shadow-sm border border-slate-100 overflow-hidden">
+              <div className="px-4 py-3 border-b border-slate-100">
+                <h3 className="text-sm font-semibold text-slate-800">Commission mode changes</h3>
+                <p className="text-xs text-slate-400 mt-0.5">Mode changes only affect future payouts — collected rows and past orders are never reclassified.</p>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="bg-slate-50 border-b border-slate-100">
+                      <th className="text-left px-4 py-2.5 font-medium text-slate-600">From</th>
+                      <th className="text-left px-4 py-2.5 font-medium text-slate-600">To</th>
+                      <th className="text-left px-4 py-2.5 font-medium text-slate-600">Changed by</th>
+                      <th className="text-left px-4 py-2.5 font-medium text-slate-600">When</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-50">
+                    {modeHistory.length === 0 ? (
+                      <tr><td colSpan={4} className="px-4 py-8 text-center text-slate-400">No mode changes recorded yet</td></tr>
+                    ) : [...modeHistory].reverse().map((h, i) => (
+                      <tr key={`mode-${i}`} className="hover:bg-slate-50 transition-colors">
+                        <td className="px-4 py-2.5 text-slate-600">{modeLabel(h.from)}</td>
+                        <td className="px-4 py-2.5 font-medium text-slate-800">{modeLabel(h.to)}</td>
+                        <td className="px-4 py-2.5 text-slate-600">{h.changedBy?.name || "—"}</td>
+                        <td className="px-4 py-2.5 text-slate-400 text-xs">{fmtDate(h.changedAt)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        );
+      }
       default:
         return null;
     }

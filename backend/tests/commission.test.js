@@ -946,3 +946,131 @@ describe("admin commission mode control", () => {
     });
   });
 });
+
+describe("commission audit history", () => {
+  test("a rate change appends a rate history entry with the admin's id", async () => {
+    await retryTest(async () => {
+      const admin = await makeUser("admin");
+      const { seller } = await makeSeller(10, "deduct");
+
+      const r = await request(app, "PUT", `/api/sellers/admin/${seller._id}/commission`, {
+        token: tokenFor(admin),
+        body: { commissionRate: 25 },
+      });
+      expect(r.status).toBe(200);
+
+      const reloaded = await Seller.findById(seller._id);
+      expect(reloaded.rateHistory).toHaveLength(1);
+      const entry = reloaded.rateHistory[0];
+      expect(entry.from).toBe(10);
+      expect(entry.to).toBe(25);
+      expect(String(entry.changedBy)).toBe(String(admin._id));
+      expect(entry.changedAt).toBeInstanceOf(Date);
+      // A rate-only change must leave the mode history empty.
+      expect(reloaded.modeHistory).toHaveLength(0);
+    });
+  });
+
+  test("setting the same rate again appends nothing", async () => {
+    await retryTest(async () => {
+      const admin = await makeUser("admin");
+      const { seller } = await makeSeller(10, "deduct");
+
+      const r = await request(app, "PUT", `/api/sellers/admin/${seller._id}/commission`, {
+        token: tokenFor(admin),
+        body: { commissionRate: 10 },
+      });
+      expect(r.status).toBe(200);
+
+      const reloaded = await Seller.findById(seller._id);
+      expect(reloaded.rateHistory).toHaveLength(0);
+    });
+  });
+
+  test("a mode change appends a mode history entry only", async () => {
+    await retryTest(async () => {
+      const admin = await makeUser("admin");
+      const { seller } = await makeSeller(10, "deduct");
+
+      const r = await request(app, "PUT", `/api/sellers/admin/${seller._id}/commission`, {
+        token: tokenFor(admin),
+        body: { commissionMode: "seller_pays" },
+      });
+      expect(r.status).toBe(200);
+
+      const reloaded = await Seller.findById(seller._id);
+      expect(reloaded.modeHistory).toHaveLength(1);
+      const entry = reloaded.modeHistory[0];
+      expect(entry.from).toBe("deduct");
+      expect(entry.to).toBe("seller_pays");
+      expect(String(entry.changedBy)).toBe(String(admin._id));
+      expect(entry.changedAt).toBeInstanceOf(Date);
+      // A mode-only change must leave the rate history empty.
+      expect(reloaded.rateHistory).toHaveLength(0);
+    });
+  });
+
+  test("changing rate and mode together appends one entry to each history", async () => {
+    await retryTest(async () => {
+      const admin = await makeUser("admin");
+      const { seller } = await makeSeller(10, "deduct");
+
+      const r = await request(app, "PUT", `/api/sellers/admin/${seller._id}/commission`, {
+        token: tokenFor(admin),
+        body: { commissionRate: 20, commissionMode: "seller_pays" },
+      });
+      expect(r.status).toBe(200);
+
+      const reloaded = await Seller.findById(seller._id);
+      expect(reloaded.rateHistory).toHaveLength(1);
+      expect(reloaded.rateHistory[0].from).toBe(10);
+      expect(reloaded.rateHistory[0].to).toBe(20);
+      expect(reloaded.modeHistory).toHaveLength(1);
+      expect(reloaded.modeHistory[0].from).toBe("deduct");
+      expect(reloaded.modeHistory[0].to).toBe("seller_pays");
+    });
+  });
+
+  test("history is append-only and keeps chronological order across changes", async () => {
+    await retryTest(async () => {
+      const admin = await makeUser("admin");
+      const { seller } = await makeSeller(10, "deduct");
+
+      for (const rate of [25, 30]) {
+        const r = await request(app, "PUT", `/api/sellers/admin/${seller._id}/commission`, {
+          token: tokenFor(admin),
+          body: { commissionRate: rate },
+        });
+        expect(r.status).toBe(200);
+      }
+
+      const reloaded = await Seller.findById(seller._id);
+      expect(reloaded.rateHistory).toHaveLength(2);
+      expect(reloaded.rateHistory[0].from).toBe(10);
+      expect(reloaded.rateHistory[0].to).toBe(25);
+      expect(reloaded.rateHistory[1].from).toBe(25);
+      expect(reloaded.rateHistory[1].to).toBe(30);
+    });
+  });
+
+  test("the detail endpoint returns both histories with admin names", async () => {
+    await retryTest(async () => {
+      const admin = await makeUser("admin");
+      const { seller } = await makeSeller(10, "deduct");
+
+      await request(app, "PUT", `/api/sellers/admin/${seller._id}/commission`, {
+        token: tokenFor(admin),
+        body: { commissionRate: 25, commissionMode: "seller_pays" },
+      });
+
+      const r = await request(app, "GET", `/api/sellers/admin/${seller._id}/detail`, {
+        token: tokenFor(admin),
+      });
+      expect(r.status).toBe(200);
+      expect(r.body.seller.rateHistory).toHaveLength(1);
+      expect(r.body.seller.rateHistory[0].changedBy?.name).toBeTruthy();
+      expect(r.body.seller.modeHistory).toHaveLength(1);
+      expect(r.body.seller.modeHistory[0].changedBy?.name).toBeTruthy();
+    });
+  });
+});
