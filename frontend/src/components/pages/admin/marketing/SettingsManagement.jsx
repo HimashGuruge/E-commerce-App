@@ -122,6 +122,9 @@ export default function SettingsManagement() {
     commissionPayment: {
       instructions: "",
     },
+    commission: {
+      defaultRate: 0,
+    },
     rightSidebar: {
       categoriesEnabled: true,
       trendingEnabled: true,
@@ -414,6 +417,9 @@ export default function SettingsManagement() {
           },
           commissionPayment: {
             instructions: s.commissionPayment?.instructions || "",
+          },
+          commission: {
+            defaultRate: s.commission?.defaultRate ?? 0,
           },
           rightSidebar: {
             categoriesEnabled: s.rightSidebar?.categoriesEnabled ?? true,
@@ -2404,7 +2410,7 @@ export default function SettingsManagement() {
             </h2>
             <button
               type="button"
-              onClick={() => handleSectionSave("Commission Payment", { commissionPayment: form.commissionPayment })}
+              onClick={() => handleSectionSave("Commission Payment", { commissionPayment: form.commissionPayment, commission: form.commission })}
               disabled={savingSection === "Commission Payment"}
               className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-brand-500 hover:bg-brand-600 disabled:bg-gray-300 rounded-lg transition"
             >
@@ -2419,6 +2425,22 @@ export default function SettingsManagement() {
             Free-text instructions shown to sellers who pay their commission separately (seller_pays mode).
             Include bank / IBAN details, payment schedule, and how to submit proof.
           </p>
+          <div className="mb-4">
+            <label className="block text-sm font-medium text-slate-700 mb-1">Default commission rate (%)</label>
+            <input
+              type="number"
+              min="0"
+              max="100"
+              step="0.5"
+              value={form.commission?.defaultRate ?? 0}
+              onChange={(e) => setForm(prev => ({ ...prev, commission: { ...prev.commission, defaultRate: e.target.value } }))}
+              className="w-full max-w-[220px] px-4 py-2.5 border border-slate-200 rounded-lg focus:ring-2 focus:ring-brand-500 focus:border-transparent outline-none text-sm"
+            />
+            <p className="text-xs text-slate-500 mt-1.5">
+              Applied to a new seller on their <strong>first approval</strong>, only if no rate was ever set for them.
+              0% keeps the old behaviour — sellers start at 0% until you set a rate. Approving any seller at 0% always asks for confirmation.
+            </p>
+          </div>
           <div>
             <label className="block text-sm font-medium text-slate-700 mb-1">Instructions</label>
             <textarea

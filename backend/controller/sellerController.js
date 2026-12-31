@@ -8,6 +8,7 @@ import Message from "../models/Message.js";
 import ReturnRequest from "../models/ReturnRequest.js";
 import Notification from "../models/Notification.js";
 import Feedback from "../models/Feedback.js";
+import SiteConfig from "../models/SiteConfig.js";
 import { emitToAdmins, emitToUser } from "../services/socketService.js";
 import { notifyBrandStatsChanged } from "../services/sellerMessagingService.js";
 import { notifyAdminsOfSellerEvent } from "./notificationController.js";
@@ -659,6 +660,38 @@ export const adminApproveSeller = asyncHandler(async (req, res) => {
     throw new Error("Seller not found");
   }
 
+  // The platform default rate applies on the FIRST approval only (pending →
+  // approved), and only when no explicit rate was ever set. Re-approving
+  // rejected/suspended sellers never re-applies it.
+  const isFirstApproval = seller.status === "pending";
+  let effectiveRate = seller.commissionRate;
+  if (isFirstApproval && !seller.commissionRateExplicit) {
+    const config = await SiteConfig.findOne();
+    const raw = Number(config?.commission?.defaultRate);
+    // Clamp: never trust a stored/sent value outside 0..100.
+    effectiveRate = Number.isFinite(raw) ? Math.min(100, Math.max(0, raw)) : 0;
+  }
+
+  // Hard block: approving a seller at 0% requires explicit confirmation.
+  if (effectiveRate === 0 && req.body?.confirmZero !== true) {
+    return res.status(400).json({
+      success: false,
+      code: "ZERO_COMMISSION",
+      error: "This seller's commission rate is 0%. Confirm to approve anyway.",
+    });
+  }
+
+  if (isFirstApproval && !seller.commissionRateExplicit && effectiveRate !== seller.commissionRate) {
+    seller.rateHistory.push({
+      from: seller.commissionRate,
+      to: effectiveRate,
+      changedAt: new Date(),
+      changedBy: req.user._id,
+      note: "Default rate applied on first approval",
+    });
+    seller.commissionRate = effectiveRate;
+  }
+
   seller.status = "approved";
   seller.approvedAt = new Date();
   seller.approvedBy = req.user._id;
@@ -750,6 +783,8 @@ export const adminSetCommission = asyncHandler(async (req, res) => {
       });
     }
     seller.commissionRate = rate;
+    // An admin-set rate is explicit: the approval default never overrides it.
+    seller.commissionRateExplicit = true;
   }
 
   if (hasMode) {
@@ -852,6 +887,7 @@ export const adminGetSellerDetail = asyncHandler(async (req, res) => {
       rejectionReason: seller.rejectionReason,
       commissionRate: seller.commissionRate,
       commissionMode: seller.commissionMode,
+      commissionRateExplicit: seller.commissionRateExplicit,
       rateHistory: seller.rateHistory,
       modeHistory: seller.modeHistory,
       businessType: seller.businessType,

@@ -66,6 +66,25 @@ export default function AdminSellerManagement() {
       showSuccess(`${name} approved.`);
       fetchSellers();
     } catch (err) {
+      // The server hard-blocks approving a seller at 0% commission unless
+      // the admin explicitly confirms. Offer that confirmation, then retry.
+      if (err?.response?.data?.code === "ZERO_COMMISSION") {
+        const zero = await confirm({
+          title: "0% Commission?",
+          text: `This seller's commission rate is 0% — the platform would earn nothing from their sales. Approve anyway?`,
+          confirmText: "Approve at 0%",
+          danger: true,
+        });
+        if (!zero.isConfirmed) return;
+        try {
+          await api.put(`/api/sellers/admin/${id}/approve`, { confirmZero: true });
+          showSuccess(`${name} approved at 0% commission.`);
+          fetchSellers();
+        } catch (err2) {
+          apiError(err2, "Could not approve this seller. Please try again.");
+        }
+        return;
+      }
       apiError(err, "Could not approve this seller. Please try again.");
     }
   };

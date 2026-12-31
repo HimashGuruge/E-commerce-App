@@ -79,7 +79,7 @@ export const updateSettings = asyncHandler(async (req, res) => {
     "metaTitle", "metaDescription", "social",
     "emailFromName", "emailFromAddress", "emailProvider", "smtpHost", "smtpPort", "smtpUser", "smtpPass",
     "gmailEmail", "gmailClientId", "gmailClientSecret", "gmailRefreshToken",
-    "navbarBg", "navbarText", "navbarBorder", "topbarBg", "topbarText", "navbar", "shipping", "returnPolicy", "announcement", "newsletter", "appPromo", "sellerDefaults", "filterPanel", "flashSale", "shopHeader", "commissionPayment", "rightSidebar", "setupCompleted",
+    "navbarBg", "navbarText", "navbarBorder", "topbarBg", "topbarText", "navbar", "shipping", "returnPolicy", "announcement", "newsletter", "appPromo", "sellerDefaults", "filterPanel", "flashSale", "shopHeader", "commissionPayment", "commission", "rightSidebar", "setupCompleted",
   ];
   allowed.forEach((field) => {
     if (req.body[field] !== undefined) {

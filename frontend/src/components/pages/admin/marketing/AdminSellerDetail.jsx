@@ -413,6 +413,14 @@ export default function AdminSellerDetail() {
               >
                 {seller.commissionMode === "seller_pays" ? "Seller pays" : "Deduct"}
               </span>
+              {!seller.commissionRateExplicit && (
+                <span
+                  className="text-xs px-2 py-1 rounded-lg font-medium bg-blue-50 text-blue-700"
+                  title="No rate was ever set for this seller — the platform default rate applies on first approval"
+                >
+                  Default
+                </span>
+              )}
               <button onClick={handleCommission} title="Edit commission rate and mode" className="flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-brand-600 bg-brand-50 hover:bg-brand-100 rounded-lg transition">
                 <FiPercent className="w-3.5 h-3.5" /> {seller.commissionRate}%
               </button>

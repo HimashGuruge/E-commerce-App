@@ -148,6 +148,13 @@ const siteConfigSchema = new mongoose.Schema(
       // Admin can free-text full instructions (bank details, IBAN, schedule).
       instructions: { type: String, default: "" },
     },
+    // Platform-wide commission defaults. defaultRate is applied to a seller
+    // on FIRST approval only, and only when no explicit rate was ever set.
+    // 0 = factory default (old behaviour: sellers start at 0% until an admin
+    // sets a rate per seller or opts into a default here).
+    commission: {
+      defaultRate: { type: Number, default: 0 },
+    },
       filterPanel: {
         sort: { type: Boolean, default: true },
         price: { type: Boolean, default: true },

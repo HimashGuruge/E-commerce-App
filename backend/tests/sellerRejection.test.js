@@ -142,8 +142,11 @@ describe("unchanged behavior for normal users", () => {
       const admin = await makeUser("admin");
       const { user, seller } = await makeSeller("customer");
 
+    // Approving at 0% requires explicit confirmation (hard block since the
+    // default-commission protection phase); this test is about route access.
     const approveRes = await request(app, "PUT", `/api/sellers/admin/${seller._id}/approve`, {
         token: tokenFor(admin),
+        body: { confirmZero: true },
       });
       expect(approveRes.status).toBe(200);
 

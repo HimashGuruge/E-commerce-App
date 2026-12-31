@@ -28,9 +28,11 @@ import CODCollection from "../models/CODCollection.js";
 import SellerPayout from "../models/SellerPayout.js";
 import CommissionPayment from "../models/CommissionPayment.js";
 import Notification from "../models/Notification.js";
+import SiteConfig from "../models/SiteConfig.js";
 import sellersRouter from "../routes/sellersRouter.js";
 import orderRouter from "../routes/orderRouter.js";
 import feedbackRouter from "../routes/feedbackRouter.js";
+import settingsRouter from "../routes/settingsRouter.js";
 import {
   addCalendarDaysUTC,
   processPayoutCron,
@@ -146,6 +148,7 @@ beforeAll(async () => {
   app.use("/api/sellers", sellersRouter);
   app.use("/api/orders", orderRouter);
   app.use("/api/feedback", feedbackRouter);
+  app.use("/api/settings", settingsRouter);
   app.use((err, req, res, next) => {
     const status = res.statusCode >= 400 ? res.statusCode : err.status || 500;
     res.status(status).json({ success: false, error: err.message });
@@ -161,6 +164,9 @@ beforeEach(async () => {
     CODCollection.deleteMany({}),
     SellerPayout.deleteMany({}),
     CommissionPayment.deleteMany({}),
+    // SiteConfig is not in resetCollections' list; clear it so each test
+    // starts from factory defaults (commission.defaultRate = 0).
+    SiteConfig.deleteMany({}),
   ]);
   // Partial unique indexes may be missing on a freshly spawned mongod's db
   await Promise.all([
@@ -1071,6 +1077,166 @@ describe("commission audit history", () => {
       expect(r.body.seller.rateHistory[0].changedBy?.name).toBeTruthy();
       expect(r.body.seller.modeHistory).toHaveLength(1);
       expect(r.body.seller.modeHistory[0].changedBy?.name).toBeTruthy();
+    });
+  });
+});
+
+/** A pending seller with no explicit rate — the approval-default target. */
+const makePendingSeller = async () => {
+  const user = await makeUser("seller");
+  const seller = await Seller.create({
+    user: user._id,
+    shopName: `Shop ${Date.now()}`,
+    ownerName: "Owner",
+    ownerPhone: "0771234567",
+    status: "pending",
+  });
+  return { user, seller };
+};
+
+const setDefaultRate = async (rate) => {
+  await SiteConfig.updateOne({}, { $set: { "commission.defaultRate": rate } }, { upsert: true });
+};
+
+describe("default commission protection", () => {
+  test("first approval applies the configured default rate when no explicit rate was set", async () => {
+    await retryTest(async () => {
+      await setDefaultRate(10);
+      const admin = await makeUser("admin");
+      const { seller } = await makePendingSeller();
+
+      const r = await request(app, "PUT", `/api/sellers/admin/${seller._id}/approve`, {
+        token: tokenFor(admin),
+      });
+      expect(r.status).toBe(200);
+
+      const reloaded = await Seller.findById(seller._id);
+      expect(reloaded.status).toBe("approved");
+      expect(reloaded.commissionRate).toBe(10);
+      // The applied default is not an explicit rate.
+      expect(reloaded.commissionRateExplicit).toBe(false);
+      // Applying it is a real rate change, so it lands in the audit trail.
+      expect(reloaded.rateHistory).toHaveLength(1);
+      expect(reloaded.rateHistory[0].from).toBe(0);
+      expect(reloaded.rateHistory[0].to).toBe(10);
+    });
+  });
+
+  test("approving at 0% is blocked unless the admin explicitly confirms", async () => {
+    await retryTest(async () => {
+      // No SiteConfig row at all → factory default rate is 0.
+      const admin = await makeUser("admin");
+      const { seller } = await makePendingSeller();
+
+      const blocked = await request(app, "PUT", `/api/sellers/admin/${seller._id}/approve`, {
+        token: tokenFor(admin),
+      });
+      expect(blocked.status).toBe(400);
+      expect(blocked.body.code).toBe("ZERO_COMMISSION");
+
+      const still = await Seller.findById(seller._id);
+      expect(still.status).toBe("pending");
+
+      const confirmed = await request(app, "PUT", `/api/sellers/admin/${seller._id}/approve`, {
+        token: tokenFor(admin),
+        body: { confirmZero: true },
+      });
+      expect(confirmed.status).toBe(200);
+      const reloaded = await Seller.findById(seller._id);
+      expect(reloaded.status).toBe("approved");
+      expect(reloaded.commissionRate).toBe(0);
+    });
+  });
+
+  test("an explicitly set rate is never replaced by the default", async () => {
+    await retryTest(async () => {
+      await setDefaultRate(10);
+      const admin = await makeUser("admin");
+      const user = await makeUser("seller");
+      const seller = await Seller.create({
+        user: user._id,
+        shopName: `Shop ${Date.now()}`,
+        ownerName: "Owner",
+        ownerPhone: "0771234567",
+        status: "pending",
+        commissionRate: 25,
+        commissionRateExplicit: true,
+      });
+
+      const r = await request(app, "PUT", `/api/sellers/admin/${seller._id}/approve`, {
+        token: tokenFor(admin),
+      });
+      expect(r.status).toBe(200);
+
+      const reloaded = await Seller.findById(seller._id);
+      expect(reloaded.commissionRate).toBe(25);
+      expect(reloaded.rateHistory).toHaveLength(0);
+    });
+  });
+
+  test("re-approving a suspended seller never applies the default rate", async () => {
+    await retryTest(async () => {
+      await setDefaultRate(10);
+      const admin = await makeUser("admin");
+      const user = await makeUser("seller");
+      const seller = await Seller.create({
+        user: user._id,
+        shopName: `Shop ${Date.now()}`,
+        ownerName: "Owner",
+        ownerPhone: "0771234567",
+        status: "suspended",
+        commissionRate: 0,
+      });
+
+      // Rate is 0 → the zero block fires even though a default exists,
+      // because the default is only applied on the FIRST approval.
+      const blocked = await request(app, "PUT", `/api/sellers/admin/${seller._id}/approve`, {
+        token: tokenFor(admin),
+      });
+      expect(blocked.status).toBe(400);
+      expect(blocked.body.code).toBe("ZERO_COMMISSION");
+
+      const confirmed = await request(app, "PUT", `/api/sellers/admin/${seller._id}/approve`, {
+        token: tokenFor(admin),
+        body: { confirmZero: true },
+      });
+      expect(confirmed.status).toBe(200);
+      const reloaded = await Seller.findById(seller._id);
+      expect(reloaded.status).toBe("approved");
+      // Default 10 was NOT applied on re-approval.
+      expect(reloaded.commissionRate).toBe(0);
+    });
+  });
+
+  test("adminSetCommission marks the rate as explicit", async () => {
+    await retryTest(async () => {
+      const admin = await makeUser("admin");
+      const { seller } = await makeSeller(10, "deduct");
+      expect(seller.commissionRateExplicit).toBe(false);
+
+      const r = await request(app, "PUT", `/api/sellers/admin/${seller._id}/commission`, {
+        token: tokenFor(admin),
+        body: { commissionRate: 25 },
+      });
+      expect(r.status).toBe(200);
+
+      const reloaded = await Seller.findById(seller._id);
+      expect(reloaded.commissionRateExplicit).toBe(true);
+    });
+  });
+
+  test("the settings whitelist accepts commission.defaultRate", async () => {
+    await retryTest(async () => {
+      const admin = await makeUser("admin");
+
+      const r = await request(app, "PUT", "/api/settings", {
+        token: tokenFor(admin),
+        body: { commission: { defaultRate: 15 } },
+      });
+      expect(r.status).toBe(200);
+
+      const config = await SiteConfig.findOne();
+      expect(config.commission.defaultRate).toBe(15);
     });
   });
 });

@@ -25,6 +25,11 @@ const sellerSchema = new mongoose.Schema(
     approvedAt: { type: Date },
     approvedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
     commissionRate: { type: Number, default: 0 },
+    // True once an admin has explicitly set a rate via the commission
+    // endpoint. While false, the platform default rate (SiteConfig
+    // commission.defaultRate) may be applied on the seller's FIRST approval.
+    // Never flipped back to false — an explicit rate is never overwritten.
+    commissionRateExplicit: { type: Boolean, default: false },
     // "deduct": commission is subtracted from each payout batch (default).
     // "seller_pays": commission is NOT deducted from payouts; the seller
     // remits it separately (see CommissionPayment). A mode change never
