@@ -3,7 +3,7 @@
 ## Layout
 - Two independent npm packages, no workspace: `backend/` (Node ESM + Express + Socket.IO + MongoDB) and `frontend/` (React 19 + Vite 7 + Tailwind 4). Install and run them separately.
 - Entrypoints: `backend/server.js`, `frontend/src/main.jsx`.
-- Node 20 expected (frontend `.nvmrc`, backend `Dockerfile`); README says 18+.
+- Node 24 expected (frontend `.nvmrc`, backend `Dockerfile`); README says 20+.
 
 ## Running locally
 - Backend: `cd backend && npm install && npm start` (nodemon, port 4000, auto-falls back to 4001). `npm run dev` = `node --watch`.
@@ -36,7 +36,7 @@
 
 ## Ops / deploy
 - Frontend deploys to Vercel: `vercel.json` rewrites all routes to `index.html` (SPA) and runs `npm install --legacy-peer-deps --force`.
-- Backend has a `Dockerfile` (node:20-alpine, port 4000).
+- Backend has a `Dockerfile` (node:24-alpine, port 4000): `ENV NODE_ENV=production`, installs via `npm ci --omit=dev`, and `.dockerignore` keeps `.env` and `node_modules` out of the image.
 - In-process crons start with the backend (wired in `server.js`): a tracking cron every 6h (`services/trackingService.js`) checks Domex tracking for "shipped" orders and marks them delivered only when the external status is "delivered" — it never auto-delivers by age; a payout cron every 30min (`services/payoutService.js`) only moves due collections/payouts to `eligible_for_payout` — it NEVER marks anything paid (that's a separate admin action).
 - `cron/keep-alive.mjs` is a standalone script (run manually: `node cron/keep-alive.mjs`) that pings Supabase (auth + storage buckets) every 12h so the project is not paused; it is not started by the server. `cron/cron.json` is a descriptive manifest of the in-process crons and standalone scripts (it matches the code).
 - All uploads go to **Supabase Storage** — `uploadRouter.js` always calls `uploadToSupabase`; there is no local-disk branch. Requires `SUPABASE_URL` + `SUPABASE_SERVICE_KEY` (the `STORAGE` env var in `.env.example`/README is not read by the upload code and is a no-op).

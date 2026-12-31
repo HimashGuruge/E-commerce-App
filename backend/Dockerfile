@@ -1,10 +1,14 @@
-FROM node:20-alpine
+FROM node:24-alpine
 
 WORKDIR /app
 
+# Rate limiting only activates when NODE_ENV is exactly "production" (server.js).
+ENV NODE_ENV=production
+
 COPY package*.json ./
 
-RUN npm install --only=production
+# Reproducible install straight from package-lock.json (lock verified in sync).
+RUN npm ci --omit=dev
 
 COPY . .
 

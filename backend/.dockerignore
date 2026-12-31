@@ -1,0 +1,4 @@
+# Never bake secrets or the host's node_modules into the image
+node_modules
+.env
+npm-debug.log*
