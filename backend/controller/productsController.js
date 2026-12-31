@@ -245,11 +245,38 @@ const normalizeHighlights = (data) => {
   return data;
 };
 
+// Pricing governance: originalPrice (the "was" price shown beside a sale)
+// must never be lower than the selling price. Returns an error message or
+// null when the combination is acceptable. An absent/empty originalPrice is
+// left alone (backward compatible — not every product has one).
+const validatePricing = ({ price, originalPrice }) => {
+  if (originalPrice === undefined || originalPrice === null || originalPrice === "") {
+    return null;
+  }
+  const op = Number(originalPrice);
+  if (!Number.isFinite(op) || op < 0) {
+    return "originalPrice must be a number";
+  }
+  const p = Number(price);
+  if (!Number.isFinite(p) || p < 0) {
+    return "price must be a number";
+  }
+  if (op < p) {
+    return "originalPrice must be greater than or equal to price";
+  }
+  return null;
+};
+
 export const addproduct = asyncHandler(async (req, res) => {
   const productData = normalizeHighlights({ ...req.body });
   if (productData.productName) {
     productData.name = productData.productName;
     delete productData.productName;
+  }
+  const priceErr = validatePricing({ price: productData.price, originalPrice: productData.originalPrice });
+  if (priceErr) {
+    res.status(400);
+    throw new Error(priceErr);
   }
   // If seller is creating the product, attach seller and mark for approval
   if (req.user.role === "seller") {
@@ -283,6 +310,17 @@ export const updateProduct = asyncHandler(async (req, res) => {
   if (req.user.role === "seller" && product.seller?.toString() !== req.user._id.toString()) {
     res.status(403);
     throw new Error("You can only edit your own products");
+  }
+
+  // Partial update: compare against stored values when a field is absent, so
+  // raising the price above an existing originalPrice is also caught.
+  const priceErr = validatePricing({
+    price: productData.price !== undefined ? productData.price : product.price,
+    originalPrice: productData.originalPrice !== undefined ? productData.originalPrice : product.originalPrice,
+  });
+  if (priceErr) {
+    res.status(400);
+    throw new Error(priceErr);
   }
 
   // For variant parents, stock is always the sum of variant stocks — ignore any manual value
@@ -692,12 +730,17 @@ export const adminGetPendingApprovals = asyncHandler(async (req, res) => {
 
   // Shop info per seller (Seller doc is keyed by user id)
   const sellerUserIds = [...new Set(products.map((p) => p.seller?._id ? String(p.seller._id) : null).filter(Boolean))];
-  const sellerDocs = await Seller.find({ user: { $in: sellerUserIds } }).select("user shopName status");
+  const sellerDocs = await Seller.find({ user: { $in: sellerUserIds } }).select("user shopName status commissionRate commissionMode");
   const sellerMap = new Map(sellerDocs.map((s) => [String(s.user), s]));
 
   const pending = products.map((p) => {
     const sid = p.seller?._id ? String(p.seller._id) : null;
     const sellerDoc = sid ? sellerMap.get(sid) : null;
+    // Server-side commission estimate for the approving admin — never trust
+    // client-computed financial numbers. Rounded to 2 decimals.
+    const rate = Number(sellerDoc?.commissionRate) || 0;
+    const estimatedCommission = Math.round((p.price * rate) / 100 * 100) / 100;
+    const estimatedNet = Math.round((p.price - estimatedCommission) * 100) / 100;
     return {
       productId: p._id.toString(),
       name: p.name,
@@ -714,6 +757,10 @@ export const adminGetPendingApprovals = asyncHandler(async (req, res) => {
       sellerEmail: p.seller?.email || "",
       shopName: sellerDoc?.shopName || "",
       sellerStatus: sellerDoc?.status || "",
+      commissionRate: rate,
+      commissionMode: sellerDoc?.commissionMode || "deduct",
+      estimatedCommission,
+      estimatedNet,
     };
   });
 

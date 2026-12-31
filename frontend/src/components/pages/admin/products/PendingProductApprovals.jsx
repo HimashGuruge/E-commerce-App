@@ -309,6 +309,7 @@ export default function PendingProductApprovals() {
                       </th>
                       <th className="px-2 py-2.5 text-left text-[10px] font-mono uppercase tracking-[0.12em] text-slate-400 font-semibold">Product</th>
                       <th className="px-2 py-2.5 text-right text-[10px] font-mono uppercase tracking-[0.12em] text-slate-400 font-semibold">Price</th>
+                      <th className="px-2 py-2.5 text-right text-[10px] font-mono uppercase tracking-[0.12em] text-slate-400 font-semibold" title="Estimated platform commission for this product, computed server-side from the seller's rate">Commission (est.)</th>
                       <th className="px-2 py-2.5 text-center text-[10px] font-mono uppercase tracking-[0.12em] text-slate-400 font-semibold">Stock</th>
                       <th className="px-2 py-2.5 text-left text-[10px] font-mono uppercase tracking-[0.12em] text-slate-400 font-semibold">Category</th>
                       <th className="px-2 py-2.5 text-left text-[10px] font-mono uppercase tracking-[0.12em] text-slate-400 font-semibold">Store / Seller</th>
@@ -351,6 +352,14 @@ export default function PendingProductApprovals() {
                         </td>
                         <td className="px-2 py-2 text-right font-medium text-slate-900 tabular-nums whitespace-nowrap">
                           Rs. {parseFloat(p.price || 0).toLocaleString("en-LK", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </td>
+                        <td className="px-2 py-2 text-right whitespace-nowrap">
+                          <p className="text-slate-700 font-medium tabular-nums">
+                            Rs. {parseFloat(p.estimatedCommission || 0).toLocaleString("en-LK", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          </p>
+                          <p className="text-[11px] text-slate-400 tabular-nums">
+                            {p.commissionRate ?? 0}% · seller gets Rs. {parseFloat(p.estimatedNet || 0).toLocaleString("en-LK", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          </p>
                         </td>
                         <td className="px-2 py-2 text-center">
                           <span className={`inline-flex items-center gap-1.5 text-xs font-semibold tabular-nums ${
