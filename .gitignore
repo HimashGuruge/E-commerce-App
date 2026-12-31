@@ -1,3 +1,6 @@
 # Dev helper scripts (do not publish to GitHub)
 backend/create-demo-seller.mjs
 backend/seed.js
+
+# Superpowers skill scratch (ledgers, briefs, test logs)
+.superpowers/
