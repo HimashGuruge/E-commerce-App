@@ -147,6 +147,7 @@ Edit `backend/.env` and set at least:
 - `MONGO_URI` — MongoDB connection string
 - `JWT_SECRET` — a long random string
 - `SUPABASE_URL` + `SUPABASE_SERVICE_KEY` — required for image uploads (all uploads go to Supabase)
+- `NODE_ENV` — leave as `development` locally, but **set to `production` in production**: rate limiting is skipped in every other environment
 
 ```bash
 npm start                     # Start API on http://localhost:4000 (nodemon)
