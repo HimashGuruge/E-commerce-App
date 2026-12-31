@@ -140,14 +140,26 @@ async function spawnMongod() {
   const uri = `mongodb://127.0.0.1:${dbPort}/ecom_test`;
 
   let stderr = "";
+  // mongod logs verbose JSON to STDOUT on this machine (stderr stays empty).
+  // The pipe is drained here so its buffer can never fill and block mongod —
+  // an unread pipe that fills makes mongod stall mid-index-build and every
+  // later driver op times out ("wedged" mongod that is really just blocked on
+  // a write). The tail is kept for DEBUG_MONGO diagnostics.
+  let stdoutTail = "";
   const proc = spawn(MONGOD_EXE, ["--port", String(dbPort), "--dbpath", dbDir], {
     stdio: ["ignore", "pipe", "pipe"],
+  });
+  proc.stdout?.on("data", (c) => {
+    stdoutTail = (stdoutTail + c.toString()).slice(-4000);
   });
   proc.stderr?.on("data", (c) => {
     stderr += c.toString();
   });
   proc.on("exit", () => {
-    if (process.env.DEBUG_MONGO) console.error(`[setup] test mongod exited:\n${stderr.slice(-2000)}`);
+    if (process.env.DEBUG_MONGO)
+      console.error(
+        `[setup] test mongod exited:\n--- stderr ---\n${stderr.slice(-2000)}\n--- stdout (tail) ---\n${stdoutTail}`
+      );
   });
   mongodProc = proc;
   return { proc, uri };
@@ -180,13 +192,33 @@ async function tryConnect(uri) {
       // maxPoolSize: 1 — a single shared socket, so there is no "pool split
       // brain" where one half-dead pooled socket stalls a specific op while
       // ping rides a healthy one. Wedges are then uniform and detectable.
+      // autoIndex: false — with autoIndex ON, mongoose schedules a
+      // createIndexes command for every registered model right after
+      // connect. Those background commands queue on the same single pooled
+      // socket as the test's own operations, and once the queue exceeds
+      // serverSelectionTimeoutMS (1.5 s) a test op dies with "Timed out
+      // during connection checkout" even though mongod is perfectly healthy.
+      // Tests that need an index build it explicitly with syncIndexes().
       await mongoose.connect(uri, {
         serverSelectionTimeoutMS: 1500,
         connectTimeoutMS: 1500,
         timeoutMS: 10000,
         maxPoolSize: 1,
+        autoIndex: false,
       });
       await raceWithDeadline(mongoose.connection.db.command({ ping: 1 }), 5000, "initial ping");
+      // autoIndex is off (see above), so build every registered model's
+      // indexes here — up front and awaited. Tests that rely on a unique
+      // index (e.g. reviewReminder's "deduped by the DB index" test) need it
+      // present before they run, and an awaited sweep can never compete with
+      // a test op on the single pooled socket the way background autoIndex
+      // builds did. Runs again after every respawn, so a fresh instance gets
+      // its indexes too.
+      await raceWithDeadline(
+        Promise.all(mongoose.modelNames().map((name) => mongoose.model(name).syncIndexes())),
+        15000,
+        "syncIndexes sweep"
+      );
       return true;
     } catch (err) {
       if (Date.now() > deadline) return false;

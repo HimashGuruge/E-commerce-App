@@ -1,19 +1,6 @@
 import { describe, test, expect, beforeAll, beforeEach, afterAll, jest } from "@jest/globals";
 import express from "express";
 import jwt from "jsonwebtoken";
-import {
-  connectDb,
-  disconnectDb,
-  resetCollections,
-  startServer,
-  stopServer,
-  request,
-  makeUser,
-  makeProduct,
-  makeOrder,
-  retryTest,
-  JWT_SECRET,
-} from "./helpers/setup.js";
 
 // The test-harness mongod can wedge mid-run on some Windows machines; the
 // setup helper detects that and respawns a fresh instance (up to 3 per
@@ -42,6 +29,25 @@ jest.unstable_mockModule("../utils/mailer.js", () =>
     sendLoginAlert: () => Promise.resolve(),
   })
 );
+
+// Import the test harness only AFTER the mailer mock is registered. setup.js
+// statically imports orderRouter (→ orderController → orderEmailService →
+// mailer), so a static import here would be hoisted above the mock and load
+// the REAL mailer, silently bypassing it. A dynamic import keeps the mock in
+// charge of every sendEmail the controllers trigger.
+const {
+  connectDb,
+  disconnectDb,
+  resetCollections,
+  startServer,
+  stopServer,
+  request,
+  makeUser,
+  makeProduct,
+  makeOrder,
+  retryTest,
+  JWT_SECRET,
+} = await import("./helpers/setup.js");
 
 // paymentController constructs `new Stripe(process.env.STRIPE_SECRET_KEY)` at
 // module load — pin a dummy key so importing the payment router doesn't throw.
