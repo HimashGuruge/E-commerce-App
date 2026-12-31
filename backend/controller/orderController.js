@@ -13,6 +13,7 @@ import { generateReviewReminders } from "../services/reviewReminderService.js";
 import { notifyBrandStatsChanged } from "../services/sellerMessagingService.js";
 import { resolveCoupon } from "../utils/couponService.js";
 import { ensureCODCollection, failPendingCollectionsForOrder } from "../services/payoutService.js";
+import { queueOrderEmail, statusToEvent } from "../services/orderEmailService.js";
 
 // Distinct product brands covered by an order's items (for seller-stats pings)
 const orderBrands = async (order) => {
@@ -183,6 +184,7 @@ export const cancelOrder = asyncHandler(async (req, res) => {
     res.status(403);
     throw new Error("Sorry, you can only cancel an order within 15 minutes of placing it");
   }
+  const oldStatus = order.orderStatus;
   order.orderStatus = "cancelled";
   order.cancelledBy = req.user._id;
   order.cancellationReason = req.body.reason || "Cancelled by user";
@@ -199,6 +201,8 @@ export const cancelOrder = asyncHandler(async (req, res) => {
   }
   // Notify admins and the relevant seller(s) about the cancellation
   await notifyOrderCancelled(order, req.user);
+  // Email: cancellation notice (only on a real transition)
+  if (oldStatus !== "cancelled") queueOrderEmail(order, "cancelled");
   // Real-time: notify the buyer's open orders page instantly
   emitToUser(order.user?._id || order.user, "order:update", {
     orderId: order._id,
@@ -401,6 +405,13 @@ export const adminUpdateOrderStatus = asyncHandler(async (req, res) => {
     });
   } catch (err) {
     logger.error("Failed to send order status notification:", err);
+  }
+
+  // Email: buyer status update (only on a real transition; pending/failed
+  // intentionally send no email)
+  if (oldStatus !== order.orderStatus) {
+    const emailEvent = statusToEvent(order.orderStatus);
+    if (emailEvent) queueOrderEmail(order, emailEvent);
   }
 
   // Real-time: push the status change to the buyer immediately
