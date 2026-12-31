@@ -11,7 +11,7 @@ import Notification from "../models/Notification.js";
 import { emitToUser } from "../services/socketService.js";
 import { generateReviewReminders } from "../services/reviewReminderService.js";
 import {
-  ensureCODCollection,
+  ensureCollectionForOrder,
   failPendingCollectionsForOrder,
 } from "../services/payoutService.js";
 import { processShippedOrders, STUCK_AFTER_DAYS } from "../services/trackingService.js";
@@ -423,14 +423,15 @@ export const adminTrackingOverride = asyncHandler(async (req, res) => {
     logger.error(`[Tracking] Override audit failed for ${order._id}:`, e.message);
   }
 
-  // COD hooks — same rules as the existing status update (idempotent)
-  if (order.paymentMethod === "cod") {
+  // Settlement hooks (COD + prepaid) — same rules as the existing status
+  // update (idempotent)
+  if (order.paymentMethod === "cod" || order.paymentMethod === "stripe") {
     try {
-      if (newStatus === "delivered") await ensureCODCollection(order);
+      if (newStatus === "delivered") await ensureCollectionForOrder(order);
       else if (newStatus === "cancelled" && oldStatus !== "cancelled")
         await failPendingCollectionsForOrder(order._id);
     } catch (codErr) {
-      logger.error(`[Tracking] COD hook failed for override on ${order._id}:`, codErr.message);
+      logger.error(`[Tracking] Ledger hook failed for override on ${order._id}:`, codErr.message);
     }
   }
 

@@ -937,18 +937,33 @@ export const sellerCompleteRefund = asyncHandler(async (req, res) => {
       ok = false;
       errorText = err.message;
     }
-  } else if (orderDoc?.paymentMethod === "stripe" && process.env.STRIPE_SECRET_KEY) {
+  } else if (orderDoc?.paymentMethod === "stripe") {
     method = "stripe";
+    // Ledger clawback FIRST: the reversal is idempotent per return request,
+    // so a retry after a failed Stripe call cannot double-refund (the
+    // reversal is a duplicate on retry; only the Stripe call runs again).
     try {
-      const refundObj = await stripeRefund(rr.order, entry.refundAmount);
-      txnRef = refundObj?.id ? String(refundObj.id) : null;
-      if (!refundObj) {
-        ok = false;
-        errorText = "No Stripe charge found for this order";
-      }
+      const rev = await createReversalForReturn(rr._id, Number(entry.refundAmount) || 0, req.user._id);
+      txnRef = rev?.row?._id ? String(rev.row._id) : null;
     } catch (err) {
       ok = false;
       errorText = err.message;
+    }
+    // The real Stripe refund only when a key is configured. Without one the
+    // refund is manual bookkeeping (admin refunds outside the system) and
+    // the reversal row above is the ledger proof.
+    if (ok && process.env.STRIPE_SECRET_KEY) {
+      try {
+        const refundObj = await stripeRefund(rr.order, entry.refundAmount);
+        if (refundObj?.id) txnRef = String(refundObj.id);
+        if (!refundObj) {
+          ok = false;
+          errorText = "No Stripe charge found for this order";
+        }
+      } catch (err) {
+        ok = false;
+        errorText = err.message;
+      }
     }
   }
 

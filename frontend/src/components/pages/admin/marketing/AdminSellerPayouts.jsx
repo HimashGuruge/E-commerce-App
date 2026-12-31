@@ -327,7 +327,7 @@ export default function AdminSellerPayouts() {
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Seller Payouts</h1>
           <p className="text-sm text-slate-500 mt-1">
-            COD settlement, commission, and 10-day rolling payouts. Money moves only after an admin confirms an external transfer.
+            COD and prepaid (Stripe) settlement, commission, and 10-day rolling payouts. Money moves only after an admin confirms an external transfer.
           </p>
         </div>
         <span
@@ -467,7 +467,17 @@ export default function AdminSellerPayouts() {
                   )}
                   {collections.filter(filterColl).map((c) => (
                     <tr key={c._id} className="border-t border-slate-100">
-                      <td className="px-4 py-3 font-medium text-slate-900">#{String(c.order?._id || c.order).slice(-8)}</td>
+                      <td className="px-4 py-3 font-medium text-slate-900">
+                        #{String(c.order?._id || c.order).slice(-8)}
+                        {c.funding === "prepaid" && (
+                          <span
+                            className="ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-medium bg-emerald-50 text-emerald-700 align-middle"
+                            title="Customer paid online (Stripe) — money already verified, no courier remittance to check"
+                          >
+                            Prepaid
+                          </span>
+                        )}
+                      </td>
                       <td className="px-4 py-3 text-slate-600">{c.type}</td>
                       <td className="px-4 py-3">
                         <span className={`px-2 py-0.5 rounded-lg text-xs font-medium ${collectionStatusBadge[c.status]}`}>{c.status}</span>

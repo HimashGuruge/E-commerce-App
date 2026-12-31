@@ -28,6 +28,12 @@ const codCollectionSchema = new mongoose.Schema(
     order: { type: mongoose.Schema.Types.ObjectId, ref: "Order", required: true },
     seller: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true, index: true },
     type: { type: String, enum: ["collection", "reversal"], required: true, default: "collection" },
+    // Where the money came from. "cod" = courier collects cash (admin must
+    // verify the remittance). "prepaid" = customer paid online via Stripe —
+    // Stripe already verified the money, so rows enter as "collected" and
+    // settlementRef holds the Stripe session id. Default "cod" keeps every
+    // existing row valid (no migration).
+    funding: { type: String, enum: ["cod", "prepaid"], default: "cod", index: true },
     status: {
       type: String,
       enum: ["pending_collection", "collected", "eligible_for_payout", "paid", "failed", "reversed"],

@@ -56,14 +56,27 @@ export async function computeCommissionSnapshot(order) {
 }
 
 /**
- * Ensure a delivered COD order has its pending_collection ledger rows — one
- * per seller. Idempotent: the partial unique index on
- * (order, seller, type:"collection") makes a duplicate delivery event
- * impossible for the same seller. Delivery alone never means money was
- * received — rows start as pending_collection only.
+ * Ensure a delivered order has its ledger rows — one per seller, for BOTH
+ * payment methods:
+ *
+ *  - COD: rows start as pending_collection. Delivery alone never means money
+ *    was received — the admin must verify the courier's remittance.
+ *  - Prepaid (Stripe): the customer already paid online and Stripe confirmed
+ *    it (webhook / client verify), so rows enter as "collected" with
+ *    receivedAt = delivery moment, payoutDueAt = delivery + 10 days (same
+ *    documented rule as COD), and settlementRef = the Stripe session id.
+ *    A defensive guard requires paymentStatus === "paid".
+ *
+ * Idempotent: the partial unique index on (order, seller, type:"collection")
+ * makes a duplicate delivery event impossible for the same seller.
  */
-export async function ensureCODCollection(order) {
-  if (!order || order.paymentMethod !== "cod" || order.orderStatus !== "delivered") return null;
+export async function ensureCollectionForOrder(order) {
+  if (!order || order.orderStatus !== "delivered") return null;
+  const isCod = order.paymentMethod === "cod";
+  const isPrepaid = order.paymentMethod === "stripe";
+  if (!isCod && !isPrepaid) return null;
+  // Prepaid money must be verified by Stripe before a row may exist.
+  if (isPrepaid && order.paymentStatus !== "paid") return null;
 
   // Per-seller rows: an order can legally have one collection row per seller,
   // so check for ANY existing row for this order and return them all.
@@ -79,16 +92,39 @@ export async function ensureCODCollection(order) {
     const entry = snapshot.find((e) => String(e.seller) === sid);
     const rate = entry ? Number(entry.rate) || 0 : Number(entry?.amount / Math.max(total, 1)) || 0;
     const amount = entry ? Number(entry.amount) || 0 : round2((total * rate) / 100);
-    rows.push({
-      order: order._id,
-      seller: sid,
-      type: "collection",
-      status: "pending_collection",
-      expectedAmount: round2(total),
-      commissionRate: rate,
-      commissionAmount: round2(amount),
-      snapshotSource: source,
-    });
+    if (isPrepaid) {
+      rows.push({
+        order: order._id,
+        seller: sid,
+        type: "collection",
+        funding: "prepaid",
+        // Stripe is the verifier — the money is already confirmed.
+        status: "collected",
+        expectedAmount: round2(total),
+        // Platform absorbs Stripe fees: the seller's gross is the full item
+        // total (user decision 2026-12-31).
+        grossCollected: round2(total),
+        commissionRate: rate,
+        commissionAmount: round2(amount),
+        snapshotSource: source,
+        receivedAt: new Date(),
+        payoutDueAt: addCalendarDaysUTC(new Date(), 10),
+        settlementRef: order.stripeSessionId || "",
+        notes: "Prepaid order — verified by Stripe (platform absorbs Stripe fees)",
+      });
+    } else {
+      rows.push({
+        order: order._id,
+        seller: sid,
+        type: "collection",
+        funding: "cod",
+        status: "pending_collection",
+        expectedAmount: round2(total),
+        commissionRate: rate,
+        commissionAmount: round2(amount),
+        snapshotSource: source,
+      });
+    }
   }
   if (!rows.length) return null;
 
@@ -128,7 +164,7 @@ export async function backfillOrderSnapshot(orderId) {
   order.commissionSnapshot = snapshot;
   await order.save();
 
-  const rows = await ensureCODCollection(order);
+  const rows = await ensureCollectionForOrder(order);
   return { ok: true, backfilled: true, snapshot, collection: rows || [] };
 }
 
@@ -179,6 +215,8 @@ export async function createReversalForReturn(returnRequestId, refundAmount, act
       order: rr.order,
       seller: original?.seller,
       type: "reversal",
+      // Reversals mirror the original row's funding source.
+      funding: original?.funding || "cod",
       status: "reversed",
       expectedAmount: 0,
       grossCollected: gross,

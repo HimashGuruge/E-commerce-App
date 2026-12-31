@@ -12,7 +12,7 @@ import SiteConfig from "../models/SiteConfig.js";
 import { generateReviewReminders } from "../services/reviewReminderService.js";
 import { notifyBrandStatsChanged } from "../services/sellerMessagingService.js";
 import { resolveCoupon } from "../utils/couponService.js";
-import { ensureCODCollection, failPendingCollectionsForOrder } from "../services/payoutService.js";
+import { ensureCollectionForOrder, failPendingCollectionsForOrder } from "../services/payoutService.js";
 import { queueOrderEmail, statusToEvent } from "../services/orderEmailService.js";
 
 // Distinct product brands covered by an order's items (for seller-stats pings)
@@ -360,16 +360,17 @@ export const adminUpdateOrderStatus = asyncHandler(async (req, res) => {
   if (req.body.courier) order.courier = req.body.courier;
   await order.save();
 
-  // COD settlement hooks: delivery creates a pending ledger row (idempotent);
-  // cancellation before verification fails any pending rows. Delivery alone
-  // never means money was received.
-  if (order.paymentMethod === "cod") {
+  // Settlement hooks (COD + prepaid): delivery creates the ledger row
+  // (COD = pending until courier money is verified; prepaid = collected,
+  // Stripe already verified); cancellation before verification fails any
+  // pending rows. Delivery alone never means money was received.
+  if (order.paymentMethod === "cod" || order.paymentMethod === "stripe") {
     try {
-      if (order.orderStatus === "delivered") await ensureCODCollection(order);
+      if (order.orderStatus === "delivered") await ensureCollectionForOrder(order);
       else if (order.orderStatus === "cancelled" && oldStatus !== "cancelled")
         await failPendingCollectionsForOrder(order._id);
     } catch (codErr) {
-      logger.error(`[Payout] COD ledger hook failed for order ${order._id}:`, codErr.message);
+      logger.error(`[Payout] Ledger hook failed for order ${order._id}:`, codErr.message);
     }
   }
 

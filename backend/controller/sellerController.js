@@ -13,7 +13,7 @@ import { emitToAdmins, emitToUser } from "../services/socketService.js";
 import { notifyBrandStatsChanged } from "../services/sellerMessagingService.js";
 import { notifyAdminsOfSellerEvent } from "./notificationController.js";
 import logger from "../utils/logger.js";
-import { ensureCODCollection } from "../services/payoutService.js";
+import { ensureCollectionForOrder } from "../services/payoutService.js";
 import { queueOrderEmail, statusToEvent } from "../services/orderEmailService.js";
 
 // @desc    Apply to become a seller
@@ -470,12 +470,15 @@ export const sellerUpdateOrderStatus = asyncHandler(async (req, res) => {
   if (req.body.courier) order.courier = String(req.body.courier).trim();
   await order.save();
 
-  // COD delivery → pending ledger row (idempotent; delivery ≠ money received)
-  if (order.paymentMethod === "cod" && order.orderStatus === "delivered") {
-    try {
-      await ensureCODCollection(order);
-    } catch (codErr) {
-      logger.error(`[Payout] COD ledger hook failed for order ${order._id}:`, codErr.message);
+  // Delivery → ledger row for COD (pending until courier money is verified)
+  // and for prepaid Stripe orders (Stripe already verified the money).
+  if (order.paymentMethod === "cod" || order.paymentMethod === "stripe") {
+    if (order.orderStatus === "delivered") {
+      try {
+        await ensureCollectionForOrder(order);
+      } catch (codErr) {
+        logger.error(`[Payout] Ledger hook failed for order ${order._id}:`, codErr.message);
+      }
     }
   }
 

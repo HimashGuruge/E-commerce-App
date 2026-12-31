@@ -4,7 +4,7 @@ import TrackingEvent from "../models/TrackingEvent.js";
 import Notification from "../models/Notification.js";
 import { emitToUser } from "./socketService.js";
 import { generateReviewReminders } from "./reviewReminderService.js";
-import { ensureCODCollection } from "./payoutService.js";
+import { ensureCollectionForOrder } from "./payoutService.js";
 import { queueOrderEmail } from "./orderEmailService.js";
 
 const DOMEX_TRACK_URL = "https://domex.lk/Order-Details.php?wbno=";
@@ -115,11 +115,12 @@ async function processShippedOrders(source = "cron") {
         await order.save();
         stats.delivered++;
 
-        // COD delivery → pending ledger row (idempotent; delivery ≠ money received)
+        // Delivery → ledger row for COD (pending) and prepaid Stripe (already
+        // verified by Stripe). Idempotent; the service guards method/status.
         try {
-          if (order.paymentMethod === "cod") await ensureCODCollection(order);
+          await ensureCollectionForOrder(order);
         } catch (codErr) {
-          console.error(`[TrackingService] COD ledger failed for order ${order._id}:`, codErr.message);
+          console.error(`[TrackingService] Ledger hook failed for order ${order._id}:`, codErr.message);
         }
 
         try {
