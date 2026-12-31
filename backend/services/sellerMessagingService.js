@@ -84,17 +84,23 @@ export const notifyReturnToSellers = async (returnRequest, { text, senderId, sen
     const sellerIds = [...new Set(sellers.map((s) => s.seller && String(s.seller)).filter(Boolean))];
     for (const sid of sellerIds) {
       if (sid === String(senderId)) continue; // never message the sender about their own action
-      const msg = await Message.create({
-        sender: senderId,
-        recipient: senderType === "admin" ? sid : undefined,
-        message: text,
-        senderType,
-        orderRef: returnRequest.order,
-        returnRef: returnRequest._id,
-        sellerRead: false,
-        adminRead: false,
-      });
-      emitToUser(sid, "seller:new-message", { id: msg._id, returnRef: String(returnRequest._id) });
+      try {
+        const msg = await Message.create({
+          sender: senderId,
+          recipient: senderType === "admin" ? sid : undefined,
+          message: text,
+          senderType,
+          orderRef: returnRequest.order,
+          returnRef: returnRequest._id,
+          sellerRead: false,
+          adminRead: false,
+        });
+        emitToUser(sid, "seller:new-message", { id: msg._id, returnRef: String(returnRequest._id) });
+      } catch (err) {
+        // One seller's inbox write failing must not stop the other sellers
+        // from being notified — log it and continue to the next seller.
+        logger.error("Failed to notify seller of return:", err);
+      }
     }
   } catch (err) {
     logger.error("Failed to notify sellers of return:", err);

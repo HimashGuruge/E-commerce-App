@@ -665,3 +665,60 @@ describe("Return workflow — seller action notifications", () => {
     });
   });
 });
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Notification resilience: one seller's inbox message failing must not stop
+// the other seller from being notified — the loop has to continue past a
+// per-seller write error instead of aborting the whole fan-out.
+// ─────────────────────────────────────────────────────────────────────────────
+describe("Return workflow — seller notification resilience", () => {
+  test("one seller's message failing does not stop the other seller being notified", async () => {
+    await retryTest(async () => {
+      const customer = await makeUser("customer");
+      const sellerA = await makeUser("seller");
+      const sellerB = await makeUser("seller");
+      const productA = await makeSellerProduct(sellerA._id, "ProdA", 50);
+      const productB = await makeSellerProduct(sellerB._id, "ProdB", 75);
+      const order = await makeDeliveredOrder(customer, [
+        { product: productA._id, name: "ProdA", image: "", quantity: 1, price: 50, sku: "A-1" },
+        { product: productB._id, name: "ProdB", image: "", quantity: 1, price: 75, sku: "B-1" },
+      ]);
+
+      // Fail the FIRST seller inbox message; the second must still be saved.
+      const originalCreate = Message.create.bind(Message);
+      let firstSellerMsg = true;
+      const createSpy = jest.spyOn(Message, "create").mockImplementation(async (doc) => {
+        if (doc && doc.sellerRead === false && firstSellerMsg) {
+          firstSellerMsg = false;
+          throw new Error("simulated inbox write failure");
+        }
+        return originalCreate(doc);
+      });
+
+      try {
+        const init = await request(app, "POST", "/api/feedback/returns/initiate", {
+          token: tokenFor(customer),
+          body: {
+            order: order._id,
+            items: [
+              { product: productA._id, quantity: 1, reason: "other" },
+              { product: productB._id, quantity: 1, reason: "other" },
+            ],
+          },
+        });
+        expect(init.status).toBe(201);
+        const rrId = init.body.returnRequest._id;
+
+        // The second seller's message survived the first seller's failure.
+        const savedSellerMsgs = await Message.countDocuments({
+          orderRef: order._id,
+          returnRef: rrId,
+          sellerRead: false,
+        });
+        expect(savedSellerMsgs).toBe(1);
+      } finally {
+        createSpy.mockRestore();
+      }
+    });
+  });
+});
