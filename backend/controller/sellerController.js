@@ -25,20 +25,29 @@ export const registerSeller = asyncHandler(async (req, res) => {
     throw new Error("You already have a seller account");
   }
 
-  const { shopName, businessType, ownerName, ownerPhone, ...rest } = req.body;
+  const { shopName, businessType, ownerName, ownerPhone } = req.body;
   if (!shopName || !ownerName || !ownerPhone) {
     res.status(400);
     throw new Error("Shop name, owner name, and phone are required");
   }
 
-  const seller = await Seller.create({
-    user: req.user._id,
-    shopName,
-    businessType: businessType || "individual",
-    ownerName,
-    ownerPhone,
-    ...rest,
-  });
+  // H3: explicit whitelist — never spread req.body into the document. Injected
+  // fields (status, commissionRate, commissionMode, user, ...) are ignored and
+  // schema defaults apply. Same allowed list as updateSellerProfile, so
+  // registration and profile editing stay in sync.
+  const allowed = [
+    "shopName", "shopDescription", "shopLogo", "shopBanner",
+    "businessType", "registrationNumber", "ownerName", "ownerPhone",
+    "ownerNic", "ownerAddress", "warehouseAddress", "returnAddress",
+    "bankName", "bankAccountTitle", "bankAccountNo", "bankBranch", "bankChequeImage",
+  ];
+  const data = { user: req.user._id }; // always the authenticated user
+  for (const field of allowed) {
+    if (req.body[field] !== undefined) data[field] = req.body[field];
+  }
+  if (!data.businessType) data.businessType = "individual";
+
+  const seller = await Seller.create(data);
 
   await User.findByIdAndUpdate(req.user._id, { role: "seller" });
 
@@ -755,7 +764,7 @@ export const adminSuspendSeller = asyncHandler(async (req, res) => {
 // @desc    Update seller commission rate and/or mode (admin)
 // @route   PUT /api/sellers/admin/:id/commission
 export const adminSetCommission = asyncHandler(async (req, res) => {
-  const seller = await Seller.findById(req.params.id);
+  let seller = await Seller.findById(req.params.id);
   if (!seller) {
     res.status(404);
     throw new Error("Seller not found");
@@ -770,50 +779,82 @@ export const adminSetCommission = asyncHandler(async (req, res) => {
     throw new Error("Provide commissionRate and/or commissionMode");
   }
 
+  let rate = null;
   if (hasRate) {
-    const rate = Number(req.body.commissionRate);
+    rate = Number(req.body.commissionRate);
     if (!Number.isFinite(rate) || rate < 0 || rate > 100) {
       res.status(400);
       throw new Error("commissionRate must be a number between 0 and 100");
     }
-    // Audit trail: only an actual change is recorded, append-only.
-    if (rate !== seller.commissionRate) {
-      seller.rateHistory.push({
-        from: seller.commissionRate,
-        to: rate,
-        changedAt: new Date(),
-        changedBy: req.user._id,
-      });
-    }
-    seller.commissionRate = rate;
-    // An admin-set rate is explicit: the approval default never overrides it.
-    seller.commissionRateExplicit = true;
   }
-
+  let mode = null;
   if (hasMode) {
     if (!["deduct", "seller_pays"].includes(req.body.commissionMode)) {
       res.status(400);
       throw new Error("commissionMode must be 'deduct' or 'seller_pays'");
     }
-    // A mode change never reclassifies existing collection/payout rows or
-    // order snapshots — those keep the rate/mode captured at their own time.
-    if (req.body.commissionMode !== seller.commissionMode) {
-      seller.modeHistory.push({
-        from: seller.commissionMode,
-        to: req.body.commissionMode,
-        changedAt: new Date(),
-        changedBy: req.user._id,
-      });
-    }
-    seller.commissionMode = req.body.commissionMode;
+    mode = req.body.commissionMode;
   }
 
-  await seller.save();
+  // L1: single atomic findOneAndUpdate instead of read-modify-write save().
+  // History pushes are conditional on an ACTUAL change (based on the values
+  // read); the filter pins those same values, so a concurrent writer that
+  // changed them first makes this update a no-match → re-read and retry,
+  // rather than appending a stale "from" entry or losing a field update.
+  let updated = null;
+  for (let attempt = 0; attempt < 3 && !updated; attempt++) {
+    const filter = { _id: seller._id };
+    const update = { $set: {} };
+    if (hasRate) {
+      filter.commissionRate = seller.commissionRate; // optimistic guard
+      update.$set.commissionRate = rate;
+      // An admin-set rate is explicit: the approval default never overrides it.
+      update.$set.commissionRateExplicit = true;
+      if (rate !== seller.commissionRate) {
+        // Audit trail: only an actual change is recorded, append-only.
+        update.$push = update.$push || {};
+        update.$push.rateHistory = {
+          from: seller.commissionRate,
+          to: rate,
+          changedAt: new Date(),
+          changedBy: req.user._id,
+        };
+      }
+    }
+    if (hasMode) {
+      filter.commissionMode = seller.commissionMode; // optimistic guard
+      update.$set.commissionMode = mode;
+      // A mode change never reclassifies existing collection/payout rows or
+      // order snapshots — those keep the rate/mode captured at their own time.
+      if (mode !== seller.commissionMode) {
+        update.$push = update.$push || {};
+        update.$push.modeHistory = {
+          from: seller.commissionMode,
+          to: mode,
+          changedAt: new Date(),
+          changedBy: req.user._id,
+        };
+      }
+    }
+    const doc = await Seller.findOneAndUpdate(filter, update, { returnDocument: "after" });
+    if (doc) {
+      updated = doc;
+      break;
+    }
+    // No-match: someone else changed the pinned value — re-read and retry.
+    const fresh = await Seller.findById(req.params.id);
+    if (!fresh) break;
+    seller = fresh;
+  }
+  if (!updated) {
+    res.status(409);
+    throw new Error("Seller commission changed concurrently; please retry");
+  }
 
   // Real-time: refresh the admin seller list without HTTP polling
-  emitToAdmins("admin:stats-changed", { orderId: seller._id, type: "seller" });
+  emitToAdmins("admin:stats-changed", { orderId: updated._id, type: "seller" });
 
-  res.json({ success: true, seller });
+  res.json({ success: true, seller: updated });
 });
 
 // @desc    Get seller platform stats (admin)

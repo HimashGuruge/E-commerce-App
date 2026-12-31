@@ -35,7 +35,7 @@ import couponRouter from "./routes/couponRouter.js";
 import setupRouter from "./routes/setupRouter.js";
 import { handleStripeWebhook } from "./controller/paymentController.js";
 import { startTrackingCron, stopTrackingCron } from "./services/trackingService.js";
-import { startPayoutCron, stopPayoutCron } from "./services/payoutService.js";
+import { startPayoutCron, stopPayoutCron, dropLegacyReversalIndex } from "./services/payoutService.js";
 import mongoose from "mongoose";
 import Address from "./models/Address.js";
 import CODCollection from "./models/CODCollection.js";
@@ -110,6 +110,11 @@ if (optionalEnv.length > 0) {
 connectDB().then(() => {
   migrateAddressFields().catch((e) => logger.error("Address migration failed:", e));
   migrateCodCollectionIndex().catch((e) => logger.error("CODCollection index migration failed:", e));
+  // H1: the reversal uniqueness index changed from {returnRequest, type} to
+  // {returnRequest, seller, type} so a multi-seller return can hold one
+  // reversal per seller. Drop the legacy index once (idempotent no-op when
+  // already gone).
+  dropLegacyReversalIndex().catch((e) => logger.error("Reversal index migration failed:", e));
 });
 startTrackingCron();
 startPayoutCron();

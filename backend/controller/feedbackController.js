@@ -218,8 +218,13 @@ export async function restockItems(items) {
  * Real Stripe refund for a Stripe-paid order. Looks up the payment intent from
  * the order's checkout session and refunds the Rs amount (unit = Rs*100).
  * Returns the Stripe refund object, or null when the order has no Stripe charge.
+ *
+ * `idempotencyKey` (optional) is forwarded to Stripe so a retried call replays
+ * the ORIGINAL refund instead of creating a second one. Callers derive it from
+ * (return request, seller) — see sellerCompleteRefund. Without a key the SDK
+ * falls back to its own per-request random key (manual bookkeeping path).
  */
-export async function stripeRefund(orderId, amountRs) {
+export async function stripeRefund(orderId, amountRs, idempotencyKey) {
   if (!process.env.STRIPE_SECRET_KEY) return null;
   const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
   const order = await Order.findById(orderId).select("stripeSessionId paymentMethod");
@@ -227,10 +232,13 @@ export async function stripeRefund(orderId, amountRs) {
   const session = await stripe.checkout.sessions.retrieve(order.stripeSessionId);
   const intentId = session?.payment_intent;
   if (!intentId) return null;
-  const refund = await stripe.refunds.create({
+  const params = {
     payment_intent: intentId,
     amount: Math.round(Number(amountRs || 0) * 100),
-  });
+  };
+  const refund = idempotencyKey
+    ? await stripe.refunds.create(params, { idempotencyKey })
+    : await stripe.refunds.create(params);
   return refund;
 }
 
@@ -939,28 +947,36 @@ export const sellerCompleteRefund = asyncHandler(async (req, res) => {
     }
   } else if (orderDoc?.paymentMethod === "stripe") {
     method = "stripe";
-    // Ledger clawback FIRST: the reversal is idempotent per return request,
-    // so a retry after a failed Stripe call cannot double-refund (the
-    // reversal is a duplicate on retry; only the Stripe call runs again).
-    try {
-      const rev = await createReversalForReturn(rr._id, Number(entry.refundAmount) || 0, req.user._id);
-      txnRef = rev?.row?._id ? String(rev.row._id) : null;
-    } catch (err) {
-      ok = false;
-      errorText = err.message;
-    }
-    // The real Stripe refund only when a key is configured. Without one the
-    // refund is manual bookkeeping (admin refunds outside the system) and
-    // the reversal row above is the ledger proof.
-    if (ok && process.env.STRIPE_SECRET_KEY) {
+    // C1: refund FIRST, ledger clawback only AFTER the money actually moved.
+    // The idempotency key is derived from (return request, seller), so a retry
+    // after a failure replays the original Stripe refund instead of
+    // double-refunding — and no reversal can exist for a refund that never
+    // succeeded.
+    const idempotencyKey = `refund-${rr._id}-${req.user._id}`;
+    if (process.env.STRIPE_SECRET_KEY) {
       try {
-        const refundObj = await stripeRefund(rr.order, entry.refundAmount);
-        if (refundObj?.id) txnRef = String(refundObj.id);
-        if (!refundObj) {
+        const refundObj = await stripeRefund(rr.order, entry.refundAmount, idempotencyKey);
+        if (refundObj?.id) {
+          txnRef = String(refundObj.id);
+        } else {
           ok = false;
           errorText = "No Stripe charge found for this order";
         }
       } catch (err) {
+        ok = false;
+        errorText = err.message;
+      }
+    }
+    // Ledger clawback only on success. On the manual bookkeeping path (no
+    // Stripe key configured) the reversal row IS the ledger proof, so it is
+    // still created there — exactly as before.
+    if (ok) {
+      try {
+        const rev = await createReversalForReturn(rr._id, Number(entry.refundAmount) || 0, req.user._id);
+        if (!txnRef) txnRef = rev?.row?._id ? String(rev.row._id) : null;
+      } catch (err) {
+        // The refund succeeded but the ledger row did not — report failure so
+        // the seller retries; the idempotency key makes the retry safe.
         ok = false;
         errorText = err.message;
       }

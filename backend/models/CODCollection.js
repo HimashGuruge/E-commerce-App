@@ -84,9 +84,12 @@ codCollectionSchema.index(
     partialFilterExpression: { type: "collection" },
   }
 );
-// One reversal per return request — reprocessing a refund cannot duplicate it
+// One reversal per return request PER SELLER — reprocessing a refund cannot
+// duplicate it, but a multi-seller return legally has one reversal per seller
+// (seller is part of the unique key). The legacy {returnRequest, type} index
+// is dropped at startup (see dropLegacyReversalIndex in payoutService.js).
 codCollectionSchema.index(
-  { returnRequest: 1, type: 1 },
+  { returnRequest: 1, seller: 1, type: 1 },
   {
     unique: true,
     partialFilterExpression: { type: "reversal" },

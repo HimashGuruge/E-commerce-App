@@ -90,7 +90,19 @@ export async function ensureCollectionForOrder(order) {
   const rows = [];
   for (const [sid, total] of Object.entries(totals)) {
     const entry = snapshot.find((e) => String(e.seller) === sid);
-    const rate = entry ? Number(entry.rate) || 0 : Number(entry?.amount / Math.max(total, 1)) || 0;
+    let rate;
+    if (entry) {
+      rate = Number(entry.rate) || 0;
+    } else {
+      // M1: legacy order without a placement-time snapshot — fall back to 0
+      // EXPLICITLY (the old expression computed NaN through dead code) and log
+      // so the row (flagged snapshotSource: "current_rate_backfill") can be
+      // reviewed by an admin.
+      rate = 0;
+      logger.warn(
+        `[Payout] Order ${order._id} has no commission snapshot for seller ${sid}; defaulting commission rate to 0`
+      );
+    }
     const amount = entry ? Number(entry.amount) || 0 : round2((total * rate) / 100);
     if (isPrepaid) {
       rows.push({
@@ -192,7 +204,11 @@ export async function createReversalForReturn(returnRequestId, refundAmount, act
   const rr = await ReturnRequest.findById(returnRequestId);
   if (!rr) throw Object.assign(new Error("Return request not found"), { status: 404 });
 
-  const existing = await CODCollection.findOne({ returnRequest: rr._id, type: "reversal" });
+  // H1: one reversal per SELLER per return request — the duplicate check is
+  // scoped to the acting seller, so a multi-seller return gives each seller
+  // their own row instead of being told "duplicate" by the first seller's row.
+  const sellerFilter = actingUserId ? { seller: actingUserId } : {};
+  const existing = await CODCollection.findOne({ returnRequest: rr._id, type: "reversal", ...sellerFilter });
   if (existing) return { ok: true, duplicate: true, row: existing };
 
   // The reversal reverses THIS seller's collection row for the order. Collection
@@ -229,7 +245,11 @@ export async function createReversalForReturn(returnRequestId, refundAmount, act
     });
   } catch (err) {
     if (err?.code === 11000) {
-      return { ok: true, duplicate: true, row: await CODCollection.findOne({ returnRequest: rr._id, type: "reversal" }) };
+      return {
+        ok: true,
+        duplicate: true,
+        row: await CODCollection.findOne({ returnRequest: rr._id, type: "reversal", ...sellerFilter }),
+      };
     }
     throw err;
   }
@@ -243,6 +263,27 @@ export async function createReversalForReturn(returnRequestId, refundAmount, act
   }
   logger.info(`[Payout] Reversal ${row._id} created for return ${rr._id} (-${Math.abs(gross)})`);
   return { ok: true, row };
+}
+
+/**
+ * One-shot migration (H1): drop the legacy unique index on
+ * (returnRequest, type) that predates per-seller reversals. The new index is
+ * (returnRequest, seller, type) — defined in the model schema. Mongoose
+ * autoIndex creates the NEW index but never drops the OLD one, and the old
+ * unique index would still block the second seller's reversal row.
+ * Idempotent: a missing index (fresh db / already migrated) is a no-op —
+ * mirrors migrateCodCollectionIndex in server.js.
+ */
+export async function dropLegacyReversalIndex() {
+  try {
+    await CODCollection.collection.dropIndex("returnRequest_1_type_1");
+    logger.info("[Payout] Dropped legacy reversal index returnRequest_1_type_1");
+  } catch (err) {
+    // code 27 / IndexNotFound = the index is already gone — nothing to do.
+    if (err?.code !== 27 && err?.codeName !== "IndexNotFound") {
+      throw err;
+    }
+  }
 }
 
 /**

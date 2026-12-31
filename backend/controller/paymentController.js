@@ -11,7 +11,7 @@ import { recalcParentStock } from "./productVariantController.js";
 import { emitToAdmins } from "../services/socketService.js";
 import { notifyOrderSellers, notifyOrderSellersOfNewOrder, notifyBrandStatsChanged } from "../services/sellerMessagingService.js";
 import { resolveCoupon, recordCouponUse } from "../utils/couponService.js";
-import { computeCommissionSnapshot } from "../services/payoutService.js";
+import { computeCommissionSnapshot, ensureCollectionForOrder } from "../services/payoutService.js";
 import { queueOrderEmail } from "../services/orderEmailService.js";
 
 // Distinct product brands covered by an order's items (for seller-stats pings)
@@ -346,9 +346,12 @@ export const verifyStripePayment = asyncHandler(async (req, res) => {
   if (session.payment_status === "paid") {
     const wasPaid = order.paymentStatus === "paid";
     order.paymentStatus = "paid";
-    order.orderStatus = "processing";
+    // H2: payment recovery must not downgrade a delivered order — keep the
+    // fulfilment state and restore the prepaid collection row.
+    if (order.orderStatus !== "delivered") order.orderStatus = "processing";
     await order.save();
     await finalizeStockForOrder(order);
+    await ensureCollectionForOrder(order);
     // Count coupon usage exactly once (webhook and this verify may race)
     if (order.coupon) await recordCouponUse(order);
     // Stripe webhook is the primary path; the client verify is a fallback
@@ -519,9 +522,12 @@ export const handleStripeWebhook = async (req, res) => {
       const order = await Order.findById(orderId);
       if (order && order.paymentStatus !== "paid") {
         order.paymentStatus = "paid";
-        order.orderStatus = "processing";
+        // H2: payment recovery must not downgrade a delivered order — keep the
+        // fulfilment state and restore the prepaid collection row.
+        if (order.orderStatus !== "delivered") order.orderStatus = "processing";
         await order.save();
         await finalizeStockForOrder(order);
+        await ensureCollectionForOrder(order);
         // Count coupon usage exactly once (client verify may also run)
         if (order.coupon) await recordCouponUse(order);
         await notifyAdminsOfOrder(order);

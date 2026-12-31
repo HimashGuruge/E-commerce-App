@@ -70,6 +70,23 @@ export const getSettings = asyncHandler(async (req, res) => {
 });
 
 export const updateSettings = asyncHandler(async (req, res) => {
+  // M2: validate commission.defaultRate server-side (0–100). The frontend
+  // sends it as a string from a number input, so numeric strings are coerced;
+  // non-finite or out-of-range values are rejected. Fail fast — BEFORE any
+  // mutation — so a bad value never partially applies.
+  if (
+    req.body.commission &&
+    typeof req.body.commission === "object" &&
+    req.body.commission.defaultRate !== undefined
+  ) {
+    const raw = req.body.commission.defaultRate;
+    const rate = raw === null ? NaN : Number(raw);
+    if (!Number.isFinite(rate) || rate < 0 || rate > 100) {
+      res.status(400);
+      throw new Error("commission.defaultRate must be a number between 0 and 100");
+    }
+  }
+
   let config = await getFirstConfig();
   const allowed = [
     "brandName", "iconLetter", "logo", "primaryColor", "chatWidgetColor", "adminTheme", "fontFamily", "fontUrl", "tagline",
