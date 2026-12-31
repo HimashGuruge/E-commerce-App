@@ -85,22 +85,61 @@ export default function AdminSellerDetail() {
   };
 
   const handleCommission = async () => {
-    const { value: rate } = await Swal.fire({
+    const currentRate = seller?.commissionRate ?? 0;
+    const currentMode = seller?.commissionMode || "deduct";
+    const { value } = await Swal.fire({
       ...swalTheme,
-      title: "Set Commission Rate",
-      input: "number",
-      inputValue: seller?.commissionRate || 0,
-      inputAttributes: { min: 0, max: 100, step: 0.5 },
+      title: "Commission Settings",
+      html: `
+        <div style="text-align:left; display:grid; gap:14px;">
+          <div>
+            <label style="display:block; font-size:12px; font-weight:600; color:#475569; margin-bottom:4px;">Commission rate (%)</label>
+            <input id="swal-commission-rate" type="number" min="0" max="100" step="0.5" value="${currentRate}"
+              style="width:100%; padding:8px 10px; border:1px solid #cbd5e1; border-radius:8px; font-size:14px; box-sizing:border-box;" />
+          </div>
+          <div>
+            <label style="display:block; font-size:12px; font-weight:600; color:#475569; margin-bottom:4px;">Commission mode</label>
+            <select id="swal-commission-mode"
+              style="width:100%; padding:8px 10px; border:1px solid #cbd5e1; border-radius:8px; font-size:14px; box-sizing:border-box;">
+              <option value="deduct" ${currentMode === "deduct" ? "selected" : ""}>Deduct from payouts</option>
+              <option value="seller_pays" ${currentMode === "seller_pays" ? "selected" : ""}>Seller pays separately</option>
+            </select>
+            <p id="swal-commission-mode-help" style="font-size:12px; color:#64748b; margin:6px 0 0;"></p>
+          </div>
+          <p style="font-size:12px; color:#94a3b8; margin:0;">Changing the mode or rate never affects past orders — each order keeps the commission captured when it was placed.</p>
+        </div>
+      `,
+      focusConfirm: false,
       showCancelButton: true,
       confirmButtonText: "Save",
+      didOpen: () => {
+        const sel = document.getElementById("swal-commission-mode");
+        const help = document.getElementById("swal-commission-mode-help");
+        const updateHelp = () => {
+          help.textContent = sel.value === "seller_pays"
+            ? "Nothing is deducted from payouts. The seller remits commission separately and submits proof for admin verification."
+            : "Commission is deducted automatically from each payout batch.";
+        };
+        sel.addEventListener("change", updateHelp);
+        updateHelp();
+      },
+      preConfirm: () => {
+        const rate = Number(document.getElementById("swal-commission-rate").value);
+        const mode = document.getElementById("swal-commission-mode").value;
+        if (!Number.isFinite(rate) || rate < 0 || rate > 100) {
+          Swal.showValidationMessage("Rate must be a number between 0 and 100");
+          return false;
+        }
+        return { rate, mode };
+      },
     });
-    if (rate === undefined) return;
+    if (!value) return;
     try {
-      await api.put(`/api/sellers/admin/${sellerId}/commission`, { commissionRate: Number(rate) });
-      showSuccess("Commission updated.");
+      await api.put(`/api/sellers/admin/${sellerId}/commission`, { commissionRate: value.rate, commissionMode: value.mode });
+      showSuccess("Commission settings updated.");
       fetchDetail();
     } catch (err) {
-      apiError(err, "Could not update the commission rate. Please try again.");
+      apiError(err, "Could not update the commission settings. Please try again.");
     }
   };
 
@@ -291,7 +330,17 @@ export default function AdminSellerDetail() {
               {seller.shopDescription && <p className="text-sm text-slate-600 mt-2">{seller.shopDescription}</p>}
             </div>
             <div className="flex items-center gap-2 flex-shrink-0">
-              <button onClick={handleCommission} className="flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-brand-600 bg-brand-50 hover:bg-brand-100 rounded-lg transition">
+              <span
+                className={`text-xs px-2 py-1 rounded-lg font-medium ${
+                  seller.commissionMode === "seller_pays"
+                    ? "bg-amber-50 text-amber-700"
+                    : "bg-slate-100 text-slate-600"
+                }`}
+                title="Commission mode: how the platform collects its cut"
+              >
+                {seller.commissionMode === "seller_pays" ? "Seller pays" : "Deduct"}
+              </span>
+              <button onClick={handleCommission} title="Edit commission rate and mode" className="flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-brand-600 bg-brand-50 hover:bg-brand-100 rounded-lg transition">
                 <FiPercent className="w-3.5 h-3.5" /> {seller.commissionRate}%
               </button>
               {seller.status === "approved" && (

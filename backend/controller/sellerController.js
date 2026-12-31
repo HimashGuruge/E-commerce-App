@@ -716,7 +716,7 @@ export const adminSuspendSeller = asyncHandler(async (req, res) => {
   res.json({ success: true, seller });
 });
 
-// @desc    Update seller commission (admin)
+// @desc    Update seller commission rate and/or mode (admin)
 // @route   PUT /api/sellers/admin/:id/commission
 export const adminSetCommission = asyncHandler(async (req, res) => {
   const seller = await Seller.findById(req.params.id);
@@ -725,13 +725,34 @@ export const adminSetCommission = asyncHandler(async (req, res) => {
     throw new Error("Seller not found");
   }
 
-  const rate = Number(req.body.commissionRate);
-  if (!Number.isFinite(rate) || rate < 0 || rate > 100) {
+  // Both fields are optional, but at least one must be present. Rate-only
+  // calls behave exactly as before (backward compatible).
+  const hasRate = req.body.commissionRate !== undefined;
+  const hasMode = req.body.commissionMode !== undefined;
+  if (!hasRate && !hasMode) {
     res.status(400);
-    throw new Error("commissionRate must be a number between 0 and 100");
+    throw new Error("Provide commissionRate and/or commissionMode");
   }
 
-  seller.commissionRate = rate;
+  if (hasRate) {
+    const rate = Number(req.body.commissionRate);
+    if (!Number.isFinite(rate) || rate < 0 || rate > 100) {
+      res.status(400);
+      throw new Error("commissionRate must be a number between 0 and 100");
+    }
+    seller.commissionRate = rate;
+  }
+
+  if (hasMode) {
+    if (!["deduct", "seller_pays"].includes(req.body.commissionMode)) {
+      res.status(400);
+      throw new Error("commissionMode must be 'deduct' or 'seller_pays'");
+    }
+    // A mode change never reclassifies existing collection/payout rows or
+    // order snapshots — those keep the rate/mode captured at their own time.
+    seller.commissionMode = req.body.commissionMode;
+  }
+
   await seller.save();
 
   // Real-time: refresh the admin seller list without HTTP polling
@@ -807,6 +828,7 @@ export const adminGetSellerDetail = asyncHandler(async (req, res) => {
       status: seller.status,
       rejectionReason: seller.rejectionReason,
       commissionRate: seller.commissionRate,
+      commissionMode: seller.commissionMode,
       businessType: seller.businessType,
       ownerName: seller.ownerName,
       ownerPhone: seller.ownerPhone,

@@ -23,6 +23,7 @@ import {
 } from "./helpers/setup.js";
 import Product from "../models/Product.js";
 import Seller from "../models/Seller.js";
+import Order from "../models/Order.js";
 import CODCollection from "../models/CODCollection.js";
 import SellerPayout from "../models/SellerPayout.js";
 import CommissionPayment from "../models/CommissionPayment.js";
@@ -817,6 +818,131 @@ describe("admin commission mode gate on submit", () => {
         body: { ...periodDates(), paidAmount: 5, note: "dup period but deduct mode" },
       });
       expect(r.status).toBe(400);
+    });
+  });
+});
+
+describe("admin commission mode control", () => {
+  test("admin can change the mode without sending a rate (mode-only update)", async () => {
+    await retryTest(async () => {
+      const admin = await makeUser("admin");
+      const { seller } = await makeSeller(10, "deduct");
+
+      const r = await request(app, "PUT", `/api/sellers/admin/${seller._id}/commission`, {
+        token: tokenFor(admin),
+        body: { commissionMode: "seller_pays" },
+      });
+      expect(r.status).toBe(200);
+      expect(r.body.seller.commissionMode).toBe("seller_pays");
+      // Rate must be untouched by a mode-only call.
+      expect(r.body.seller.commissionRate).toBe(10);
+
+      const reloaded = await Seller.findById(seller._id);
+      expect(reloaded.commissionMode).toBe("seller_pays");
+      expect(reloaded.commissionRate).toBe(10);
+    });
+  });
+
+  test("an invalid commissionMode is rejected with a 400", async () => {
+    await retryTest(async () => {
+      const admin = await makeUser("admin");
+      const { seller } = await makeSeller(10, "deduct");
+
+      const r = await request(app, "PUT", `/api/sellers/admin/${seller._id}/commission`, {
+        token: tokenFor(admin),
+        body: { commissionMode: "free_money" },
+      });
+      expect(r.status).toBe(400);
+      expect(r.body.error).toMatch(/commissionMode/);
+
+      const reloaded = await Seller.findById(seller._id);
+      expect(reloaded.commissionMode).toBe("deduct");
+    });
+  });
+
+  test("an empty body is rejected with a clear message", async () => {
+    await retryTest(async () => {
+      const admin = await makeUser("admin");
+      const { seller } = await makeSeller(10, "deduct");
+
+      const r = await request(app, "PUT", `/api/sellers/admin/${seller._id}/commission`, {
+        token: tokenFor(admin),
+        body: {},
+      });
+      expect(r.status).toBe(400);
+      expect(r.body.error).toMatch(/commissionRate and\/or commissionMode/);
+    });
+  });
+
+  test("rate-only calls keep working exactly as before (backward compatibility)", async () => {
+    await retryTest(async () => {
+      const admin = await makeUser("admin");
+      const { seller } = await makeSeller(10, "deduct");
+
+      const r = await request(app, "PUT", `/api/sellers/admin/${seller._id}/commission`, {
+        token: tokenFor(admin),
+        body: { commissionRate: 25 },
+      });
+      expect(r.status).toBe(200);
+      expect(r.body.seller.commissionRate).toBe(25);
+      expect(r.body.seller.commissionMode).toBe("deduct");
+    });
+  });
+
+  test("a non-admin cannot change the commission mode", async () => {
+    await retryTest(async () => {
+      const { user, seller } = await makeSeller(10, "deduct");
+
+      const r = await request(app, "PUT", `/api/sellers/admin/${seller._id}/commission`, {
+        token: tokenFor(user),
+        body: { commissionMode: "seller_pays" },
+      });
+      expect(r.status).toBe(403);
+
+      const reloaded = await Seller.findById(seller._id);
+      expect(reloaded.commissionMode).toBe("deduct");
+    });
+  });
+
+  test("changing the mode never touches order snapshots or collection rows", async () => {
+    await retryTest(async () => {
+      const admin = await makeUser("admin");
+      const buyer = await makeUser("customer");
+      const { user, seller, product } = await makeSeller(10, "deduct");
+
+      const order = await placeCODDelivered(admin, buyer, { user, product });
+      const snapshotBefore = JSON.parse(JSON.stringify(order.commissionSnapshot));
+      const row = await findCollection(order._id);
+      await verifyCollection(admin, row, 100);
+      const rowBefore = await CODCollection.findById(row._id);
+
+      const r = await request(app, "PUT", `/api/sellers/admin/${seller._id}/commission`, {
+        token: tokenFor(admin),
+        body: { commissionMode: "seller_pays" },
+      });
+      expect(r.status).toBe(200);
+
+      const orderAfter = await Order.findById(order._id);
+      expect(JSON.parse(JSON.stringify(orderAfter.commissionSnapshot))).toEqual(snapshotBefore);
+
+      const rowAfter = await CODCollection.findById(row._id);
+      expect(rowAfter.commissionRate).toBe(rowBefore.commissionRate);
+      expect(rowAfter.commissionAmount).toBe(rowBefore.commissionAmount);
+      expect(rowAfter.expectedAmount).toBe(rowBefore.expectedAmount);
+      expect(rowAfter.status).toBe(rowBefore.status);
+    });
+  });
+
+  test("the admin seller detail endpoint exposes commissionMode", async () => {
+    await retryTest(async () => {
+      const admin = await makeUser("admin");
+      const { seller } = await makeSeller(10, "seller_pays");
+
+      const r = await request(app, "GET", `/api/sellers/admin/${seller._id}/detail`, {
+        token: tokenFor(admin),
+      });
+      expect(r.status).toBe(200);
+      expect(r.body.seller.commissionMode).toBe("seller_pays");
     });
   });
 });
