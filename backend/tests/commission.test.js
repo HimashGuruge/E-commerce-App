@@ -692,7 +692,7 @@ describe("admin verify / reject", () => {
   test("verify on a missing document is a 404", async () => {
     await retryTest(async () => {
       const admin = await makeUser("admin");
-      const ghost = new (await import("../models/CommissionPayment.js")).default.schema.objTypes.ObjectId();
+      const ghost = new mongoose.Types.ObjectId(); // valid ObjectId, guaranteed not in the DB
       const r = await request(app, "POST", `/api/sellers/admin/commission/payments/${ghost}/verify`, {
         token: tokenFor(admin),
       });

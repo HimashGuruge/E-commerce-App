@@ -19,7 +19,8 @@ import mongoose from "mongoose";
  * Changing a seller's rate later never touches these values.
  *
  * Database guarantees (partial unique indexes):
- *  - at most one "collection" row per order
+ *  - at most one "collection" row per order PER SELLER (a multi-seller order
+ *    gets one row per seller; the seller field is part of the unique key)
  *  - at most one "reversal" row per return request
  */
 const codCollectionSchema = new mongoose.Schema(
@@ -67,9 +68,11 @@ const codCollectionSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-// One collection per order — a duplicate delivery event cannot create a second row
+// One collection per order PER SELLER — a duplicate delivery event cannot
+// create a second row for the same seller, but a multi-seller order legally
+// has one row per seller (seller is part of the unique key).
 codCollectionSchema.index(
-  { order: 1, type: 1 },
+  { order: 1, seller: 1, type: 1 },
   {
     unique: true,
     partialFilterExpression: { type: "collection" },

@@ -56,16 +56,19 @@ export async function computeCommissionSnapshot(order) {
 }
 
 /**
- * Ensure a delivered COD order has its pending_collection ledger rows.
- * Idempotent: the partial unique index on (order, type:"collection") makes a
- * duplicate delivery event impossible. Delivery alone never means money was
+ * Ensure a delivered COD order has its pending_collection ledger rows — one
+ * per seller. Idempotent: the partial unique index on
+ * (order, seller, type:"collection") makes a duplicate delivery event
+ * impossible for the same seller. Delivery alone never means money was
  * received — rows start as pending_collection only.
  */
 export async function ensureCODCollection(order) {
   if (!order || order.paymentMethod !== "cod" || order.orderStatus !== "delivered") return null;
 
-  const existing = await CODCollection.findOne({ order: order._id, type: "collection" });
-  if (existing) return Array.isArray(existing) ? existing : [existing];
+  // Per-seller rows: an order can legally have one collection row per seller,
+  // so check for ANY existing row for this order and return them all.
+  const existing = await CODCollection.find({ order: order._id, type: "collection" });
+  if (existing.length) return existing;
 
   const totals = await orderSellerTotals(order);
   const snapshot = order.commissionSnapshot || [];
@@ -149,14 +152,22 @@ export async function failPendingCollectionsForOrder(orderId) {
  * stays unallocated until the admin includes it in a NEW payout batch —
  * already-paid payouts are never touched.
  */
-export async function createReversalForReturn(returnRequestId, refundAmount, adminUserId) {
+export async function createReversalForReturn(returnRequestId, refundAmount, actingUserId) {
   const rr = await ReturnRequest.findById(returnRequestId);
   if (!rr) throw Object.assign(new Error("Return request not found"), { status: 404 });
 
   const existing = await CODCollection.findOne({ returnRequest: rr._id, type: "reversal" });
   if (existing) return { ok: true, duplicate: true, row: existing };
 
-  const original = await CODCollection.findOne({ order: rr.order, type: "collection" });
+  // The reversal reverses THIS seller's collection row for the order. Collection
+  // rows are per-seller, so match the acting seller (the seller completing the
+  // refund); fall back to any row for the order only for legacy data where the
+  // acting seller has no row (otherwise `seller` would be undefined and the
+  // insert would fail the schema's required check).
+  const original =
+    (actingUserId
+      ? await CODCollection.findOne({ order: rr.order, seller: actingUserId, type: "collection" })
+      : null) || (await CODCollection.findOne({ order: rr.order, type: "collection" }));
 
   const gross = -Math.abs(Number(refundAmount) || 0);
   const rate = original ? Number(original.commissionRate) || 0 : 0;

@@ -465,6 +465,27 @@ describe("payout batches", () => {
 });
 
 describe("refunds and reversals", () => {
+  // The return flow is seller-driven (returnWorkflow.test.js covers the state
+  // machine): the buyer initiates + ships, the seller approves → receives →
+  // inspects → starts the refund → completes it. For a COD order the
+  // refund-complete step is what creates the negative reversal ledger row.
+  // These tests drive that REAL flow (no admin-only return routes exist) and
+  // focus on the payout/money side: the reversal row and batch auto-reduction.
+  const driveSellerRefund = async (rrId, sellerToken, buyerToken, trackingNumber) => {
+    await request(app, "PUT", `/api/sellers/returns/${rrId}/approve`, { token: sellerToken });
+    await request(app, "POST", `/api/feedback/returns/${rrId}/ship`, {
+      token: buyerToken,
+      body: { trackingNumber, courier: "TestCo" },
+    });
+    await request(app, "PUT", `/api/sellers/returns/${rrId}/received`, { token: sellerToken });
+    await request(app, "PUT", `/api/sellers/returns/${rrId}/inspect`, {
+      token: sellerToken,
+      body: { result: "passed", resale: false },
+    });
+    await request(app, "PUT", `/api/sellers/returns/${rrId}/refund-start`, { token: sellerToken });
+    return request(app, "PUT", `/api/sellers/returns/${rrId}/refund-complete`, { token: sellerToken });
+  };
+
   test("completing a COD return creates one idempotent negative reversal row", async () => {
     await retryTest(async () => {
       const admin = await makeUser("admin");
@@ -473,7 +494,7 @@ describe("refunds and reversals", () => {
       const order = await placeCODDelivered(admin, buyer, { user, product });
       const row = await findCollection(order._id);
 
-      // Buyer starts a return for the whole order
+      // Buyer starts a return for the whole order (price 100 x qty 1 = 100)
       const init = await request(app, "POST", "/api/feedback/returns/initiate", {
         token: tokenFor(buyer),
         body: {
@@ -484,31 +505,24 @@ describe("refunds and reversals", () => {
       expect(init.status).toBe(201);
       const rrId = init.body.returnRequest._id;
 
-      await request(app, "PUT", `/api/feedback/returns/${rrId}/approve`, { token: tokenFor(admin) });
-      await request(app, "PUT", `/api/feedback/returns/${rrId}/process-refund`, {
-        token: tokenFor(admin),
-        body: { refundAmount: 50 },
-      });
-
-      const done = await request(app, "PUT", `/api/feedback/returns/${rrId}/complete`, {
-        token: tokenFor(admin),
-        body: { refundMethod: "manual" },
-      });
+      // Seller drives the return to refund-complete — the COD path creates the reversal
+      const done = await driveSellerRefund(rrId, tokenFor(user), tokenFor(buyer), "TRK-001");
       expect(done.status).toBe(200);
 
       const rev = await CODCollection.findOne({ type: "reversal", returnRequest: rrId });
       expect(rev).not.toBeNull();
       expect(rev.status).toBe("reversed");
-      expect(rev.grossCollected).toBe(-50);
-      expect(rev.commissionAmount).toBe(-5); // 10% of 50, negative
+      expect(rev.grossCollected).toBe(-100); // -(price 100 x qty 1)
+      expect(rev.commissionAmount).toBe(-10); // 10% of 100, negative
       expect(rev.reversalOf.toString()).toBe(row._id.toString());
       expect(rev.seller.toString()).toBe(user._id.toString());
 
-      // Re-processing the same return does not duplicate the row
-      await request(app, "PUT", `/api/feedback/returns/${rrId}/complete`, {
-        token: tokenFor(admin),
-        body: { refundMethod: "manual" },
+      // Re-processing the same return does not duplicate the row: the workflow
+      // guard rejects a second refund-complete and the reversal stays unique.
+      const again = await request(app, "PUT", `/api/sellers/returns/${rrId}/refund-complete`, {
+        token: tokenFor(user),
       });
+      expect(again.status).toBe(409);
       expect(await CODCollection.countDocuments({ type: "reversal", returnRequest: rrId })).toBe(1);
     });
   });
@@ -516,35 +530,59 @@ describe("refunds and reversals", () => {
   test("a reversal auto-reduces the batch that includes its collection", async () => {
     await retryTest(async () => {
       const admin = await makeUser("admin");
-      const { user, product } = await makeSeller(10);
+      const { user, product: productA } = await makeSeller(10);
+      // A second product from the SAME seller, so the order has one 200
+      // collection row and a partial (100) return leaves a meaningful batch.
+      const productB = await Product.create({
+        name: `Widget2 ${Date.now()}`,
+        description: "d",
+        price: 100,
+        category: "test",
+        stock: 10,
+        seller: user._id,
+      });
       const buyer = await makeUser("customer");
-      const order = await placeCODDelivered(admin, buyer, { user, product });
+
+      // Order with both products (2 x 100 = 200 collection, commission 20)
+      const order = await makeOrder(buyer, [productA, productB], "pending");
+      order.commissionSnapshot = await computeCommissionSnapshot(order);
+      await order.save();
+      for (const status of ["processing", "shipped", "delivered"]) {
+        const r = await request(
+          app,
+          "PUT",
+          `/api/orders/admin/update-order-status/${order._id}`,
+          { token: tokenFor(admin), body: { status } }
+        );
+        expect(r.status).toBe(200);
+      }
       const row = await findCollection(order._id);
+      expect(row.expectedAmount).toBe(200);
 
       await request(app, "POST", `/api/sellers/admin/payouts/collections/${row._id}/verify`, {
         token: tokenFor(admin),
-        body: { grossCollected: 100, settlementRef: "D1" },
+        body: { grossCollected: 200, settlementRef: "D1" },
       });
 
-      // Buyer returns the order; admin refunds 50
+      // Buyer returns only product A (price 100 x qty 1 = 100 refund)
       const init = await request(app, "POST", "/api/feedback/returns/initiate", {
         token: tokenFor(buyer),
         body: {
           order: order._id,
-          items: [{ product: product._id, quantity: 1, reason: "defective" }],
+          items: [{ product: productA._id, quantity: 1, reason: "defective" }],
         },
       });
+      expect(init.status).toBe(201);
       const rrId = init.body.returnRequest._id;
-      await request(app, "PUT", `/api/feedback/returns/${rrId}/approve`, { token: tokenFor(admin) });
-      await request(app, "PUT", `/api/feedback/returns/${rrId}/process-refund`, {
-        token: tokenFor(admin),
-        body: { refundAmount: 50 },
-      });
-      await request(app, "PUT", `/api/feedback/returns/${rrId}/complete`, {
-        token: tokenFor(admin),
-        body: { refundMethod: "manual" },
-      });
 
+      const done = await driveSellerRefund(rrId, tokenFor(user), tokenFor(buyer), "TRK-002");
+      expect(done.status).toBe(200);
+
+      // The reversal is -100 gross / -10 commission
+      const rev = await CODCollection.findOne({ type: "reversal", returnRequest: rrId });
+      expect(rev.grossCollected).toBe(-100);
+
+      // The batch auto-includes the reversal: 200 - 100 gross, 20 - 10 commission
       const created = await request(app, "POST", "/api/sellers/admin/payouts", {
         token: tokenFor(admin),
         body: { seller: user._id, collectionIds: [row._id] },
@@ -552,9 +590,9 @@ describe("refunds and reversals", () => {
       expect(created.status).toBe(201);
       const pay = created.body.payout;
       expect(pay.collections.length).toBe(2); // collection + its reversal
-      expect(pay.grossCollected).toBe(50); // 100 - 50
-      expect(pay.commissionAmount).toBe(5); // 10 - 5
-      expect(pay.netPayable).toBe(45);
+      expect(pay.grossCollected).toBe(100); // 200 - 100
+      expect(pay.commissionAmount).toBe(10); // 20 - 10 (deduct mode)
+      expect(pay.netPayable).toBe(90); // 100 - 10
     });
   });
 });

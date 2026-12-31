@@ -38,6 +38,7 @@ import { startTrackingCron, stopTrackingCron } from "./services/trackingService.
 import { startPayoutCron, stopPayoutCron } from "./services/payoutService.js";
 import mongoose from "mongoose";
 import Address from "./models/Address.js";
+import CODCollection from "./models/CODCollection.js";
 
 // One-shot migration: old Address docs used fullName/address/state/zip.
 // The Address model now stores name/addressLine1/addressLine2/city/province
@@ -64,6 +65,24 @@ const migrateAddressFields = async () => {
   logger.info(`Address migration: updated ${legacy.length} legacy document(s)`);
 };
 
+// One-shot migration: the CODCollection collection-uniqueness index changed
+// from {order, type} to {order, seller, type} so a multi-seller order can hold
+// one collection row per seller. Mongoose autoIndex creates the NEW index but
+// never drops the OLD one, and the old unique index would still block the
+// second seller's row. Drop it once so the new index is the only guard.
+// Idempotent: a missing index (fresh db / already migrated) is a no-op.
+const migrateCodCollectionIndex = async () => {
+  try {
+    await CODCollection.dropIndex("order_1_type_1");
+    logger.info("CODCollection migration: dropped legacy order_1_type_1 index");
+  } catch (err) {
+    // code 27 / IndexNotFound = the index is already gone — nothing to do.
+    if (err?.code !== 27 && err?.codeName !== "IndexNotFound") {
+      throw err;
+    }
+  }
+};
+
 dotenv.config();
 
 // Fail fast if required environment variables are missing
@@ -88,7 +107,10 @@ if (optionalEnv.length > 0) {
   logger.warn(`Optional env vars not set — related features degraded: ${optionalEnv.join(", ")}`);
 }
 
-connectDB().then(() => migrateAddressFields().catch((e) => logger.error("Address migration failed:", e)));
+connectDB().then(() => {
+  migrateAddressFields().catch((e) => logger.error("Address migration failed:", e));
+  migrateCodCollectionIndex().catch((e) => logger.error("CODCollection index migration failed:", e));
+});
 startTrackingCron();
 startPayoutCron();
 

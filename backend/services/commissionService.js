@@ -84,9 +84,10 @@ export async function getSellerCommissionBalance(sellerUserId) {
     CommissionPayment.find({ seller, status: "verified" }).select("paidAmount"),
   ]);
 
-  const grossDue = round2(totalRowAgg?.gross || 0); // collections positive, reversals negative
-  const eligibleCommission = round2(eligibleCommissionAgg?.total || 0);
-  const deductedPaid = round2(paidPayoutAgg?.total || 0);
+  // aggregate() resolves to an ARRAY of group docs; read the first row.
+  const grossDue = round2(totalRowAgg[0]?.gross || 0); // collections positive, reversals negative
+  const eligibleCommission = round2(eligibleCommissionAgg[0]?.total || 0);
+  const deductedPaid = round2(paidPayoutAgg[0]?.total || 0);
 
   // What the seller counted as paid, capped so an over-proof can never
   // offset more commission than actually existed on eligible rows.
@@ -96,7 +97,6 @@ export async function getSellerCommissionBalance(sellerUserId) {
   const balance = round2(grossDue - deductedPaid - verifiedPaid);
 
   return {
-    commissionMode: "seller_pays",
     grossDue,
     eligibleCommission,
     deductedPaid,
