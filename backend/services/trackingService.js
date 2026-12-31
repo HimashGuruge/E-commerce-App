@@ -5,6 +5,7 @@ import Notification from "../models/Notification.js";
 import { emitToUser } from "./socketService.js";
 import { generateReviewReminders } from "./reviewReminderService.js";
 import { ensureCODCollection } from "./payoutService.js";
+import { queueOrderEmail } from "./orderEmailService.js";
 
 const DOMEX_TRACK_URL = "https://domex.lk/Order-Details.php?wbno=";
 
@@ -109,6 +110,7 @@ async function processShippedOrders(source = "cron") {
 
       // Only a real "delivered" result moves the order forward
       if (status === "delivered") {
+        const oldStatus = order.orderStatus;
         order.orderStatus = "delivered";
         await order.save();
         stats.delivered++;
@@ -138,6 +140,9 @@ async function processShippedOrders(source = "cron") {
         } catch (msgErr) {
           console.error(`[TrackingService] Failed to notify user for order ${order._id}:`, msgErr.message);
         }
+
+        // Email: buyer "delivered" notice (skip if it was already delivered)
+        if (oldStatus !== "delivered") queueOrderEmail(order, "delivered");
 
         // Review reminders: order just became delivered
         try {

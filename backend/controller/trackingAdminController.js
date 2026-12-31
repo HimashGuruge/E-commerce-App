@@ -15,6 +15,7 @@ import {
   failPendingCollectionsForOrder,
 } from "../services/payoutService.js";
 import { processShippedOrders, STUCK_AFTER_DAYS } from "../services/trackingService.js";
+import { queueOrderEmail, statusToEvent } from "../services/orderEmailService.js";
 import logger from "../utils/logger.js";
 
 const round2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
@@ -446,6 +447,11 @@ export const adminTrackingOverride = asyncHandler(async (req, res) => {
   } catch (e) {
     logger.error("Failed to send override notification:", e.message);
   }
+
+  // Email: buyer status update (override already rejects no-op changes)
+  const emailEvent = statusToEvent(newStatus);
+  if (emailEvent) queueOrderEmail(order, emailEvent);
+
   emitToUser(order.user, "order:update", { orderId: order._id, orderStatus: newStatus });
 
   // Review reminders fire when an order first reaches delivered (same as existing flow)
