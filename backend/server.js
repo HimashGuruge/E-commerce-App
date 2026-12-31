@@ -36,6 +36,7 @@ import setupRouter from "./routes/setupRouter.js";
 import { handleStripeWebhook } from "./controller/paymentController.js";
 import { startTrackingCron, stopTrackingCron } from "./services/trackingService.js";
 import { startPayoutCron, stopPayoutCron, dropLegacyReversalIndex } from "./services/payoutService.js";
+import { startRefundReconciliationCron, stopRefundReconciliationCron } from "./services/refundReconciliationService.js";
 import mongoose from "mongoose";
 import Address from "./models/Address.js";
 import CODCollection from "./models/CODCollection.js";
@@ -118,6 +119,7 @@ connectDB().then(() => {
 });
 startTrackingCron();
 startPayoutCron();
+startRefundReconciliationCron();
 
 const app = express();
 const server = createServer(app);
@@ -141,6 +143,7 @@ const shutdown = async (signal) => {
   logger.warn(`${signal} received — starting graceful shutdown`);
   stopTrackingCron();
   stopPayoutCron();
+  stopRefundReconciliationCron();
   try {
     if (socketIo) {
       socketIo.disconnectSockets?.();
