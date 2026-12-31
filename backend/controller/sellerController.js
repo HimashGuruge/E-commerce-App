@@ -13,6 +13,7 @@ import { notifyBrandStatsChanged } from "../services/sellerMessagingService.js";
 import { notifyAdminsOfSellerEvent } from "./notificationController.js";
 import logger from "../utils/logger.js";
 import { ensureCODCollection } from "../services/payoutService.js";
+import { queueOrderEmail, statusToEvent } from "../services/orderEmailService.js";
 
 // @desc    Apply to become a seller
 // @route   POST /api/sellers/register
@@ -510,6 +511,10 @@ export const sellerUpdateOrderStatus = asyncHandler(async (req, res) => {
   } catch (err) {
     logger.error("Failed to notify buyer of seller order status update:", err);
   }
+
+  // Email: buyer status update (transitions already validated above)
+  const emailEvent = statusToEvent(order.orderStatus);
+  if (emailEvent && oldStatus !== order.orderStatus) queueOrderEmail(order, emailEvent);
 
   // Real-time: push the status change to the buyer immediately
   emitToUser(order.user?._id || order.user, "order:update", {
