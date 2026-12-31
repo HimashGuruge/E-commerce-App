@@ -195,7 +195,7 @@ export const getVariantBySku = asyncHandler(async (req, res) => {
 export const updateVariant = asyncHandler(async (req, res) => {
   const oldVariant = await Variant.findById(req.params.variantId);
   const variant = await Variant.findByIdAndUpdate(req.params.variantId, req.body, {
-    new: true,
+    returnDocument: 'after',
     runValidators: true,
   });
   if (!variant) {
@@ -219,7 +219,7 @@ export const updateVariantStock = asyncHandler(async (req, res) => {
   const variant = await Variant.findByIdAndUpdate(
     req.params.variantId,
     { stock },
-    { new: true, runValidators: true }
+    { returnDocument: 'after', runValidators: true }
   );
   if (!variant) {
     res.status(404);

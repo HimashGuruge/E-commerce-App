@@ -27,7 +27,7 @@ export const updateAd = asyncHandler(async (req, res) => {
     res.status(400);
     throw new Error("Title cannot be empty");
   }
-  const ad = await Ad.findByIdAndUpdate(req.params.id, req.body, { new: true, runValidators: true });
+  const ad = await Ad.findByIdAndUpdate(req.params.id, req.body, { returnDocument: 'after', runValidators: true });
   if (!ad) {
     res.status(404);
     throw new Error("Ad not found");

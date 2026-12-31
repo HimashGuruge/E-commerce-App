@@ -1119,7 +1119,7 @@ export const editFeedback = asyncHandler(async (req, res) => {
   const feedback = await Feedback.findOneAndUpdate(
     { _id: req.params.id, user: req.user._id },
     { rating, comment, images, status: "pending" },
-    { new: true }
+    { returnDocument: 'after' }
   );
   if (!feedback) {
     res.status(404);
@@ -1175,7 +1175,7 @@ export const updateFeedback = asyncHandler(async (req, res) => {
   const feedback = await Feedback.findOneAndUpdate(
     { _id: req.params.id, user: req.user._id },
     req.body,
-    { new: true }
+    { returnDocument: 'after' }
   );
   if (!feedback) {
     res.status(404);
@@ -1230,7 +1230,7 @@ export const adminApproveFeedback = asyncHandler(async (req, res) => {
   const feedback = await Feedback.findByIdAndUpdate(
     req.params.id,
     { status: "approved" },
-    { new: true }
+    { returnDocument: 'after' }
   );
   if (!feedback) {
     res.status(404);

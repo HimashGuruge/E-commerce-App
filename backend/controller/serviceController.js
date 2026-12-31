@@ -27,7 +27,7 @@ export const updateService = asyncHandler(async (req, res) => {
     );
   }
   const service = await Service.findByIdAndUpdate(req.params.id, req.body, {
-    new: true,
+    returnDocument: 'after',
   });
   if (!service) {
     res.status(404);

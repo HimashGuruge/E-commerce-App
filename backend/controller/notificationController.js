@@ -351,7 +351,7 @@ export const replyToSellerAlert = asyncHandler(async (req, res) => {
       type: "SELLER_ALERT",
     },
     { $set: { read: true } },
-    { new: true }
+    { returnDocument: 'after' }
   );
   if (!alert) {
     res.status(404);

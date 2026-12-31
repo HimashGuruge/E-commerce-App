@@ -50,7 +50,7 @@ router.post('/profile', authMiddleware, profileUpload, async (req, res) => {
     const updatedUser = await User.findByIdAndUpdate(
       userId,
       { profileImage: filePath },
-      { new: true }
+      { returnDocument: 'after' }
     );
 
     if (!updatedUser) {
@@ -193,7 +193,7 @@ router.post('/products/:productId/images', authMiddleware, productUpload, async 
     const currentImages = product.images || [];
     const newImages = [...currentImages, ...uploadedUrls];
 
-    await Product.findByIdAndUpdate(productId, { images: newImages }, { new: true });
+    await Product.findByIdAndUpdate(productId, { images: newImages }, { returnDocument: 'after' });
 
     logger.info(`Product images uploaded: ${uploadedUrls.length} images for product ${productId}`);
 
@@ -235,7 +235,7 @@ router.delete('/products/:productId/images', authMiddleware, async (req, res) =>
     // Remove specified images from array
     const filteredUrls = updatedImages.filter(url => !imageUrlsToDelete.includes(url));
 
-    await Product.findByIdAndUpdate(productId, { images: filteredUrls }, { new: true });
+    await Product.findByIdAndUpdate(productId, { images: filteredUrls }, { returnDocument: 'after' });
 
     // Also remove the deleted images from Supabase Storage
     try {

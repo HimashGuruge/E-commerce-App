@@ -120,7 +120,7 @@ const reserveStock = async (items) => {
           { 
             $inc: { reservedStock: item.quantity }
           },
-          { new: true }
+          { returnDocument: 'after' }
         );
       }
     } else {
@@ -132,7 +132,7 @@ const reserveStock = async (items) => {
           { 
             $inc: { reservedStock: item.quantity }
           },
-          { new: true }
+          { returnDocument: 'after' }
         );
       }
     }
@@ -200,7 +200,7 @@ const releaseStock = async (reservations) => {
       await model.findByIdAndUpdate(
         reservation._id,
         { $inc: { reservedStock: -reservation.reservedStock } },
-        { new: true }
+        { returnDocument: 'after' }
       );
     }
   }
@@ -310,7 +310,7 @@ export const createStripeSession = asyncHandler(async (req, res) => {
     for (const reservation of reservations) {
       if (reservation) {
         const model = mongoose.model(reservation.constructor.modelName);
-        await model.findByIdAndUpdate(reservation._id, { $set: { reservedStock: 0 } }, { new: true });
+        await model.findByIdAndUpdate(reservation._id, { $set: { reservedStock: 0 } }, { returnDocument: 'after' });
       }
     }
 

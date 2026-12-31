@@ -33,7 +33,7 @@ export const updateAddress = asyncHandler(async (req, res) => {
   const address = await Address.findOneAndUpdate(
     { _id: req.params.addressId, user: req.user._id },
     req.body,
-    { new: true }
+    { returnDocument: 'after' }
   );
   if (!address) {
     res.status(404);

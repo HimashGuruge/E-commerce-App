@@ -20,7 +20,7 @@ export const getSliderItems = asyncHandler(async (req, res) => {
 
 export const updateSliderItem = asyncHandler(async (req, res) => {
   const sliderItem = await SliderItem.findByIdAndUpdate(req.params.id, req.body, {
-    new: true,
+    returnDocument: 'after',
   });
   if (!sliderItem) {
     res.status(404);

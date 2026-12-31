@@ -14,7 +14,7 @@ export const getFeatures = asyncHandler(async (req, res) => {
 
 export const updateFeature = asyncHandler(async (req, res) => {
   const feature = await Feature.findByIdAndUpdate(req.params.id, req.body, {
-    new: true,
+    returnDocument: 'after',
     runValidators: true,
   });
   if (!feature) {

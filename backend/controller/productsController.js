@@ -290,7 +290,7 @@ export const updateProduct = asyncHandler(async (req, res) => {
     delete productData.stock;
   }
   const updated = await Product.findByIdAndUpdate(req.params.id, productData, {
-    new: true,
+    returnDocument: 'after',
     runValidators: true
   });
 

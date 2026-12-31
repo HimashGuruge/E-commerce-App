@@ -62,7 +62,7 @@ export const updateFlashSaleItem = asyncHandler(async (req, res) => {
     update.product = productId;
   }
   const item = await FlashSaleItem.findByIdAndUpdate(id, update, {
-    new: true,
+    returnDocument: 'after',
     runValidators: true,
   }).populate("product");
   if (!item) {

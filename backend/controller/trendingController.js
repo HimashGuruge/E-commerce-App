@@ -26,7 +26,7 @@ export const addTrending = asyncHandler(async (req, res) => {
 export const updateTrending = asyncHandler(async (req, res) => {
   const { id } = req.params;
   const { name, status, order, icon, productId } = req.body;
-  const trending = await Trending.findByIdAndUpdate(id, { name, status, order, icon, productId: productId ?? undefined }, { new: true });
+  const trending = await Trending.findByIdAndUpdate(id, { name, status, order, icon, productId: productId ?? undefined }, { returnDocument: 'after' });
   if (!trending) {
     res.status(404);
     throw new Error("Not found");

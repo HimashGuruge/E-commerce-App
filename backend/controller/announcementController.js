@@ -26,7 +26,7 @@ export const updateAnnouncement = asyncHandler(async (req, res) => {
     req.body.style = normalizeAnnouncementStyle(req.body.style);
   }
   const announcement = await Announcement.findByIdAndUpdate(req.params.id, req.body, {
-    new: true,
+    returnDocument: 'after',
   });
   if (!announcement) {
     res.status(404);

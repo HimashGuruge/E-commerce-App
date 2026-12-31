@@ -34,7 +34,7 @@ export const updateCategory = async (req, res) => {
     const category = await Category.findByIdAndUpdate(
       req.params.id,
       req.body,
-      { new: true }
+      { returnDocument: 'after' }
     );
     if (!category) {
       res.status(404).json({ success: false, message: "Category not found" });

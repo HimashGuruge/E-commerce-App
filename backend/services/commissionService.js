@@ -199,7 +199,7 @@ export async function cancelCommissionPayment(paymentId, sellerUserId) {
       $set: { status: "cancelled" },
       $push: { auditLog: { at: new Date(), by: seller, action: "cancelled" } },
     },
-    { new: true }
+    { returnDocument: 'after' }
   );
   if (!updated) throw err("Only your own pending submissions can be cancelled", 404);
 
@@ -253,7 +253,7 @@ export async function adminVerifyCommissionPayment(paymentId, adminUser, note) {
       $set: { status: "verified", verifiedAt: new Date(), verifiedBy: adminUser?._id },
       $push: { auditLog: { at: new Date(), by: adminUser?._id, action: "verified", note: String(note || "").trim() || "Commission payment verified" } },
     },
-    { new: true }
+    { returnDocument: 'after' }
   );
   if (!updated) throw err("Payment is no longer pending", 409);
 
@@ -277,7 +277,7 @@ export async function adminRejectCommissionPayment(paymentId, adminUser, reason)
       $set: { status: "rejected", rejectedAt: new Date(), rejectedBy: adminUser?._id, rejectReason: String(reason).trim() },
       $push: { auditLog: { at: new Date(), by: adminUser?._id, action: "rejected", note: String(reason).trim() } },
     },
-    { new: true }
+    { returnDocument: 'after' }
   );
   if (!updated) throw err("Payment is no longer pending", 409);
 

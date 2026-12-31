@@ -230,7 +230,7 @@ export async function verifyCODCollection(collectionId, { grossCollected, courie
         verifiedBy: adminUser?._id,
       },
     },
-    { new: true }
+    { returnDocument: 'after' }
   );
   if (!updated) throw Object.assign(new Error("Collection is not pending collection (already verified, cancelled, or missing)"), { status: 409 });
   try {
@@ -328,7 +328,7 @@ export async function createPayout(sellerUserId, collectionIds, deductions, admi
       const updated = await CODCollection.findOneAndUpdate(
         { _id: c._id, allocatedPayout: null, status: { $in: c.type === "reversal" ? ["reversed"] : ["collected", "eligible_for_payout", "paid"] } },
         { $set: { allocatedPayout: payout._id } },
-        { new: true }
+        { returnDocument: 'after' }
       );
       if (!updated) {
         throw Object.assign(new Error(`Collection ${c._id} was taken by another payout`), { status: 409 });
@@ -378,7 +378,7 @@ export async function markPayoutPaid(payoutId, paymentRef, adminUser) {
       $set: { status: "paid", paidAt: new Date(), paymentRef: String(paymentRef).trim(), paidBy: adminUser?._id },
       $push: { auditLog: { at: new Date(), by: adminUser?._id, action: "marked_paid", note: `External transfer confirmed (ref ${String(paymentRef).trim()})` } },
     },
-    { new: true }
+    { returnDocument: 'after' }
   );
   if (!updated) {
     throw Object.assign(new Error(`Payout is not payably eligible (status: ${payout.status})`), { status: 409 });
@@ -399,7 +399,7 @@ export async function markPayoutFailed(payoutId, reason, adminUser) {
       $set: { status: "failed", failedReason: String(reason).trim(), failedBy: adminUser?._id },
       $push: { auditLog: { at: new Date(), by: adminUser?._id, action: "marked_failed", note: String(reason).trim() } },
     },
-    { new: true }
+    { returnDocument: 'after' }
   );
   if (!updated) throw Object.assign(new Error("Payout is not in a state that can fail (already paid or failed)"), { status: 409 });
 

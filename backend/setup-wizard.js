@@ -215,7 +215,7 @@ async function seedTrendingTerms() {
   for (const term of trendingTerms) {
     await Trending.findOneAndUpdate({ name: term.name }, term, {
       upsert: true,
-      new: true,
+      returnDocument: 'after',
     });
     console.log(`  ${term.icon} ${term.name} (order ${term.order})`);
   }

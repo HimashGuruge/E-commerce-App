@@ -143,7 +143,7 @@ export const updateCoupon = asyncHandler(async (req, res) => {
     throw new Error(errors.join(". "));
   }
   try {
-    const coupon = await Coupon.findByIdAndUpdate(req.params.id, update, { new: true, runValidators: true });
+    const coupon = await Coupon.findByIdAndUpdate(req.params.id, update, { returnDocument: 'after', runValidators: true });
     if (!coupon) {
       res.status(404);
       throw new Error("Coupon not found");
