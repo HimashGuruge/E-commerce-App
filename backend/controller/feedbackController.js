@@ -252,12 +252,19 @@ export async function notifyReturnUpdate(rr, { title, message, sellerText, admin
       });
       emitToUser(rr.user, "notification:new", { id: n._id, type: "RETURN_UPDATE" });
     }
-    // Seller: inbox message + live ping
-    await notifyReturnToSellers(rr, {
-      text: sellerText || message,
-      senderId: actorId,
-      senderType: actorType || "user",
-    });
+    // Seller: inbox message + live ping. Seller-driven actions have no
+    // supported fan-out: Message.senderType only allows user/bot/admin, and
+    // the seller inbox (query + Messages page) only surfaces user/admin
+    // senders. Each seller manages their own return entry, so the other
+    // sellers don't need a ping about one seller's action — skip it instead
+    // of crashing the loop on an invalid senderType.
+    if (actorType !== "seller") {
+      await notifyReturnToSellers(rr, {
+        text: sellerText || message,
+        senderId: actorId,
+        senderType: actorType || "user",
+      });
+    }
     // Admin: monitor feed
     if (adminText) {
       const admins = await User.find({ role: "admin" }, "_id");

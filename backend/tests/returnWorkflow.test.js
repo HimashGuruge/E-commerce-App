@@ -23,6 +23,8 @@ import Refund from "../models/Refund.js";
 import CODCollection from "../models/CODCollection.js";
 import feedbackRouter from "../routes/feedbackRouter.js";
 import sellersRouter from "../routes/sellersRouter.js";
+import Message from "../models/Message.js";
+import logger from "../utils/logger.js";
 
 let app;
 
@@ -598,6 +600,68 @@ describe("Return workflow — restock-once guard", () => {
       // Stock unchanged
       const afterSecond = await Product.findById(product._id);
       expect(afterSecond.stock).toBe(11);
+    });
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Seller-action notifications: seller-driven return actions must not crash
+// the seller inbox fan-out. Message.senderType only allows user/bot/admin,
+// and the seller inbox only surfaces user/admin senders — so a seller acting
+// on a multi-seller return has no supported fan-out and must not error.
+// ─────────────────────────────────────────────────────────────────────────────
+describe("Return workflow — seller action notifications", () => {
+  test("seller approving a multi-seller return does not fail the seller notification fan-out", async () => {
+    await retryTest(async () => {
+      const customer = await makeUser("customer");
+      const sellerA = await makeUser("seller");
+      const sellerB = await makeUser("seller");
+      const productA = await makeSellerProduct(sellerA._id, "ProdA", 50);
+      const productB = await makeSellerProduct(sellerB._id, "ProdB", 75);
+      const order = await makeDeliveredOrder(customer, [
+        { product: productA._id, name: "ProdA", image: "", quantity: 1, price: 50, sku: "A-1" },
+        { product: productB._id, name: "ProdB", image: "", quantity: 1, price: 75, sku: "B-1" },
+      ]);
+
+      // Catch swallowed notification failures across the whole flow.
+      const errorSpy = jest.spyOn(logger, "error").mockImplementation(() => {});
+      try {
+        // Customer initiates a return covering both sellers' products
+        const init = await request(app, "POST", "/api/feedback/returns/initiate", {
+          token: tokenFor(customer),
+          body: {
+            order: order._id,
+            items: [
+              { product: productA._id, quantity: 1, reason: "other" },
+              { product: productB._id, quantity: 1, reason: "other" },
+            ],
+          },
+        });
+        expect(init.status).toBe(201);
+        const rrId = init.body.returnRequest._id;
+
+        // Regression guard: customer-initiated fan-out still reaches seller B
+        const buyerMsg = await Message.findOne({
+          orderRef: order._id,
+          returnRef: rrId,
+          senderType: "user",
+        });
+        expect(buyerMsg).not.toBeNull();
+
+        // Seller A approves their own entry (seller B's entry stays untouched)
+        const approve = await request(app, "PUT", `/api/sellers/returns/${rrId}/approve`, {
+          token: tokenFor(sellerA),
+        });
+        expect(approve.status).toBe(200);
+
+        // The seller-action fan-out must not crash on an unsupported senderType
+        const notifyFailures = errorSpy.mock.calls.filter(
+          ([msg]) => String(msg).includes("Failed to notify sellers of return")
+        );
+        expect(notifyFailures).toHaveLength(0);
+      } finally {
+        errorSpy.mockRestore();
+      }
     });
   });
 });
