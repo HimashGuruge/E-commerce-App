@@ -12,6 +12,7 @@ import { emitToAdmins } from "../services/socketService.js";
 import { notifyOrderSellers, notifyOrderSellersOfNewOrder, notifyBrandStatsChanged } from "../services/sellerMessagingService.js";
 import { resolveCoupon, recordCouponUse } from "../utils/couponService.js";
 import { computeCommissionSnapshot } from "../services/payoutService.js";
+import { queueOrderEmail } from "../services/orderEmailService.js";
 
 // Distinct product brands covered by an order's items (for seller-stats pings)
 const orderBrands = async (order) => {
@@ -352,7 +353,10 @@ export const verifyStripePayment = asyncHandler(async (req, res) => {
     if (order.coupon) await recordCouponUse(order);
     // Stripe webhook is the primary path; the client verify is a fallback
     // that may run after the webhook, so only notify when truly new.
-    if (!wasPaid) await notifyAdminsOfOrder(order);
+    if (!wasPaid) {
+      await notifyAdminsOfOrder(order);
+      queueOrderEmail(order, "confirmed");
+    }
     res.json({ success: true, order: await Order.findById(order._id) });
   } else {
     res.status(400);
@@ -462,6 +466,9 @@ export const placeCODOrder = asyncHandler(async (req, res) => {
 
     await notifyAdminsOfOrder(order);
 
+    // Email: buyer confirmation for the new COD order (fire-and-forget)
+    queueOrderEmail(order, "confirmed");
+
     res.status(201).json({ success: true, order });
   } catch (err) {
     // Release stock on error
@@ -518,6 +525,7 @@ export const handleStripeWebhook = async (req, res) => {
         // Count coupon usage exactly once (client verify may also run)
         if (order.coupon) await recordCouponUse(order);
         await notifyAdminsOfOrder(order);
+        queueOrderEmail(order, "confirmed");
       }
     }
   } else if (event.type === "checkout.session.expired") {
