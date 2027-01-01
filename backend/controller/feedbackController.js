@@ -935,9 +935,10 @@ export const sellerCompleteRefund = asyncHandler(async (req, res) => {
 
   if (orderDoc?.paymentMethod === "cod") {
     method = "cod";
-    // One reversal row per return request (idempotent). Use the total of all
-    // seller entries when the doc is still being fully refunded.
-    const codAmount = Number(rr.refundAmount) || (Number(entry.refundAmount) || 0);
+    // One reversal row per return request (idempotent). Claw back THIS
+    // seller's own entry amount (already reduced by any restocking fee),
+    // never the whole-order sum — a multi-seller return must not over-claw.
+    const codAmount = Number(entry.refundAmount) || 0;
     try {
       const rev = await createReversalForReturn(rr._id, codAmount, req.user._id);
       txnRef = rev?.row?._id ? String(rev.row._id) : String(rev?.row?._id || "");

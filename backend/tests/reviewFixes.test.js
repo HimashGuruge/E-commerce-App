@@ -392,7 +392,7 @@ describe("C1: Stripe reversal only after successful refund", () => {
 // legacy index migration.
 // ---------------------------------------------------------------------------
 describe("H1: one reversal per seller per return request", () => {
-  test("COD multi-seller return: every seller gets their own reversal row (whole-order amounts preserved)", async () => {
+  test("COD multi-seller return: every seller gets their own reversal row with their OWN amount", async () => {
     await retryTest(async () => {
       const admin = await makeUser("admin");
       const buyer = await makeUser("customer");
@@ -456,9 +456,11 @@ describe("H1: one reversal per seller per return request", () => {
       expect(revs.map((r) => String(r.seller)).sort()).toEqual(
         [String(s1.user._id), String(s2.user._id)].sort()
       );
-      // Existing COD semantics preserved EXACTLY: each row carries the
-      // whole-order refundAmount (rr.refundAmount), not the per-entry amount.
-      for (const r of revs) expect(r.grossCollected).toBe(-300);
+      // Audit Finding 1 fix: each seller's reversal uses THEIR OWN entry
+      // amount, not the whole-order sum. s1 = -100, s2 = -200.
+      const bySeller = new Map(revs.map((r) => [String(r.seller), r]));
+      expect(bySeller.get(String(s1.user._id))?.grossCollected).toBe(-100);
+      expect(bySeller.get(String(s2.user._id))?.grossCollected).toBe(-200);
     });
   });
 
